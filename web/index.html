@@ -388,6 +388,9 @@
       color: var(--text-muted);
       margin-bottom: 6px;
     }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .model-chip { font-size: 12px; padding: 6px 10px; border-radius: 999px; }
+    .model-chip.paid { border-style: dashed; }
     .field-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -446,6 +449,7 @@
       </div>
       <div class="topbar-actions">
         <button id="loginBtn" type="button">카쿠요무 로그인</button>
+        <button id="quotaBtn" type="button" class="btn-icon">사용량</button>
         <button id="historyBtn" type="button" class="btn-icon">기록</button>
         <button id="settingsBtn" type="button" class="btn-icon">설정</button>
       </div>
@@ -481,7 +485,10 @@
         </div>
         <div class="status-bar">
           <span id="statusText">준비됨</span>
-          <span id="providerBadge">Gemini</span>
+          <span style="display:flex; gap:8px; align-items:center;">
+            <span id="quotaPill" style="cursor:pointer;" title="오늘 호출 수 / 최근 1분">오늘 0회 · 0/분</span>
+            <span id="providerBadge">Gemini</span>
+          </span>
         </div>
       </section>
 
@@ -543,17 +550,28 @@
             </div>
             <div class="field-grid">
               <div class="field">
-                <label>모델</label>
-                <input id="geminiModel" type="text" placeholder="gemini-2.5-flash" list="geminiModelList" />
-                <datalist id="geminiModelList">
-                  <option value="gemini-2.5-flash"></option>
-                  <option value="gemini-2.5-pro"></option>
-                  <option value="gemini-2.0-flash"></option>
-                </datalist>
+                <label>선택된 모델</label>
+                <input id="geminiModel" type="text" placeholder="gemini-4-hydrogen" />
               </div>
               <div class="field">
-                <label>온도 (Temperature)</label>
+                <label>온도 (Gemini 3.5+/4에서는 무시됨)</label>
                 <input id="temperature" type="number" step="0.1" min="0" max="2" />
+              </div>
+            </div>
+            <div class="field">
+              <label>무료 API 모델 (Google AI Studio 무료 티어)</label>
+              <div class="chip-row">
+                <button type="button" class="model-chip" data-target="geminiModel" data-model="gemini-4-hydrogen">4 Hydrogen · 추천</button>
+                <button type="button" class="model-chip" data-target="geminiModel" data-model="gemini-3.8-flash">3.8 Flash · 안정</button>
+                <button type="button" class="model-chip" data-target="geminiModel" data-model="gemini-3.5-flash-lite">3.5 Flash-Lite · 가벼움</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>유료 API 모델 (결제 계정 필요)</label>
+              <div class="chip-row">
+                <button type="button" class="model-chip paid" data-target="geminiModel" data-model="gemini-4-neon">4 Neon ($3/$15)</button>
+                <button type="button" class="model-chip paid" data-target="geminiModel" data-model="gemini-4-carbon">4 Carbon ($4/$20)</button>
+                <button type="button" class="model-chip paid" data-target="geminiModel" data-model="gemini-3.1-pro-preview">3.1 Pro ($2/$12)</button>
               </div>
             </div>
           </div>
@@ -565,12 +583,25 @@
               <input id="openaiKey" type="password" placeholder="sk-..." />
             </div>
             <div class="field">
-              <label>Base URL (OpenRouter/DeepSeek 등 호환 주소로 변경 가능)</label>
+              <label>Base URL (Groq·OpenRouter·DeepSeek 등 호환 주소 변경 가능)</label>
               <input id="openaiBaseUrl" type="url" placeholder="https://api.openai.com/v1" />
             </div>
             <div class="field">
-              <label>모델</label>
-              <input id="openaiModel" type="text" placeholder="gpt-4.1-mini" />
+              <label>선택된 모델</label>
+              <input id="openaiModel" type="text" placeholder="gpt-6-luna" />
+            </div>
+            <div class="field">
+              <label>무료 API 모델</label>
+              <div class="hint" style="margin-top:0;">OpenAI 공식 API는 상시 무료 티어가 없습니다. 무료로 쓰려면 위 Base URL을 Groq 등 호환 서비스로 바꿔 연결하세요.</div>
+            </div>
+            <div class="field">
+              <label>유료 API 모델 (GPT-6 계열, 최소 $5 충전)</label>
+              <div class="chip-row">
+                <button type="button" class="model-chip paid" data-target="openaiModel" data-model="gpt-6-luna">GPT-6 Luna ($0.10/$0.50)</button>
+                <button type="button" class="model-chip paid" data-target="openaiModel" data-model="gpt-6.1-terra">GPT-6.1 Terra ($1/$5)</button>
+                <button type="button" class="model-chip paid" data-target="openaiModel" data-model="gpt-6.2-sol">GPT-6.2 Sol ($2/$10)</button>
+                <button type="button" class="model-chip paid" data-target="openaiModel" data-model="gpt-6.3-astra">GPT-6.3 Astra ($8/$40)</button>
+              </div>
             </div>
           </div>
 
@@ -581,8 +612,20 @@
               <input id="anthropicKey" type="password" placeholder="sk-ant-..." />
             </div>
             <div class="field">
-              <label>모델</label>
-              <input id="anthropicModel" type="text" placeholder="claude-sonnet-4-20250514" />
+              <label>선택된 모델</label>
+              <input id="anthropicModel" type="text" placeholder="claude-haiku-5-5" />
+            </div>
+            <div class="field">
+              <label>무료 API 모델</label>
+              <div class="hint" style="margin-top:0;">Anthropic Claude API는 무료 티어가 없습니다. (신규 무료 크레딧 없음, 최소 $5 선불 충전)</div>
+            </div>
+            <div class="field">
+              <label>유료 API 모델 (Claude 5.5 계열)</label>
+              <div class="chip-row">
+                <button type="button" class="model-chip paid" data-target="anthropicModel" data-model="claude-haiku-5-5">Haiku 5.5 ($0.10/$0.50)</button>
+                <button type="button" class="model-chip paid" data-target="anthropicModel" data-model="claude-sonnet-5-5">Sonnet 5.5 ($2/$10) · 추천</button>
+                <button type="button" class="model-chip paid" data-target="anthropicModel" data-model="claude-opus-5-5">Opus 5.5 ($4/$20)</button>
+              </div>
             </div>
             <div class="hint">브라우저/웹뷰에서 직접 호출하며 API 키는 이 기기의 로컬 저장소에만 보관됩니다.</div>
           </div>
@@ -681,6 +724,31 @@
     </div>
   </div>
 
+  <!-- 사용량 / 비율제한 모달 -->
+  <div class="modal-backdrop" id="quotaModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <span class="modal-title">API 사용량 · 비율제한 모니터</span>
+        <div style="display:flex; gap:6px;">
+          <button type="button" id="resetQuotaBtn" class="btn-danger">기록 초기화</button>
+          <button type="button" id="closeQuotaBtn">닫기</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="hint" style="margin-top:0; margin-bottom:12px;">
+          Google AI Studio API는 <strong>남은 할당량을 응답 헤더로 내려주지 않기 때문에</strong>, 이 앱이 직접 호출한 횟수·토큰 추정치·429(한도 초과) 발생 기록을 기기 기준으로 집계합니다. (정확한 서버 잔여량은 아래 링크에서 확인)
+        </div>
+        <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+          <button type="button" class="btn open-ext-btn" data-url="https://aistudio.google.com/rate-limit">AI Studio 비율제한 페이지 열기 ↗</button>
+          <button type="button" class="btn open-ext-btn" data-url="https://aistudio.google.com/usage">사용량 대시보드 ↗</button>
+          <button type="button" class="btn copy-url-btn" data-url="https://aistudio.google.com/rate-limit">링크 복사</button>
+        </div>
+        <div class="hint" id="extLinkHint" style="margin-top:-8px; margin-bottom:12px;"></div>
+        <div id="quotaList"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -696,16 +764,173 @@
 
     const STORAGE_CFG = "kakuyomu_reader_cfg_v1";
     const STORAGE_CACHE = "kakuyomu_reader_cache_v1";
+    const STORAGE_USAGE = "kakuyomu_reader_usage_v1";
+
+    function todayKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function loadUsage() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_USAGE));
+        if (raw && raw.date === todayKey()) return raw;
+      } catch {}
+      return { date: todayKey(), models: {} };
+    }
+
+    const STORAGE_LIMITS = "kakuyomu_reader_limits_v1";
+    function loadLimits() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_LIMITS)) || {}; }
+      catch { return {}; }
+    }
+    let quotaLimits = loadLimits();
+    function saveLimits() {
+      localStorage.setItem(STORAGE_LIMITS, JSON.stringify(quotaLimits));
+    }
+    function getModelLimit(key) {
+      const saved = quotaLimits[key];
+      if (saved && (saved.rpd || saved.rpm)) return saved;
+      // Google AI Studio 무료 티어 보수적 기본 표시값 (직접 수정 가능)
+      if (key.startsWith("gemini:")) return { rpd: 20, rpm: 5 };
+      return { rpd: 0, rpm: 0 };
+    }
+    let usage = loadUsage();
+
+    function saveUsage() {
+      localStorage.setItem(STORAGE_USAGE, JSON.stringify(usage));
+    }
+
+    function getModelBucket(modelKey) {
+      if (usage.date !== todayKey()) {
+        usage = { date: todayKey(), models: {} };
+      }
+      if (!usage.models[modelKey]) {
+        usage.models[modelKey] = { rpd: 0, rpmLog: [], inTokens: 0, outTokens: 0, err429: 0, last429: "" };
+      }
+      return usage.models[modelKey];
+    }
+
+    function estTokens(str) {
+      return Math.ceil((str || "").length / 2.2);
+    }
+
+    function recordApiCall(provider, model, inText, outText, is429 = false) {
+      const key = `${provider}:${model}`;
+      const b = getModelBucket(key);
+      const now = Date.now();
+      b.rpmLog = (b.rpmLog || []).filter(ts => now - ts < 60000);
+      b.rpmLog.push(now);
+      b.rpd += 1;
+      b.inTokens += estTokens(inText);
+      b.outTokens += estTokens(outText);
+      if (is429) {
+        b.err429 += 1;
+        b.last429 = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      }
+      saveUsage();
+      updateQuotaPill();
+    }
+
+    function getActiveModelKey() {
+      const m = cfg.provider === "gemini" ? cfg.geminiModel : (cfg.provider === "openai" ? cfg.openaiModel : cfg.anthropicModel);
+      return `${cfg.provider}:${m}`;
+    }
+
+    function updateQuotaPill() {
+      const el = document.getElementById("quotaPill");
+      if (!el) return;
+      const b = getModelBucket(getActiveModelKey());
+      const now = Date.now();
+      const rpm = (b.rpmLog || []).filter(ts => now - ts < 60000).length;
+      const lim = getModelLimit(getActiveModelKey());
+      const warn = b.err429 > 0 ? " · 429!" : "";
+      if (lim.rpd > 0) {
+        const rem = Math.max(0, lim.rpd - b.rpd);
+        el.textContent = `남음 ${rem}/${lim.rpd}회 · ${rpm}/분${warn}`;
+      } else {
+        el.textContent = `오늘 ${b.rpd}회 · ${rpm}/분${warn}`;
+      }
+      el.style.color = b.err429 > 0 ? "var(--danger)" : "var(--text-muted)";
+    }
+
+    function renderQuotaModal() {
+      const box = document.getElementById("quotaList");
+      if (usage.date !== todayKey()) {
+        usage = { date: todayKey(), models: {} };
+        saveUsage();
+      }
+      const activeKey = getActiveModelKey();
+      const keys = Array.from(new Set([activeKey, ...Object.keys(usage.models)]));
+      const now = Date.now();
+      box.innerHTML = keys.map(key => {
+        const b = usage.models[key] || { rpd: 0, rpmLog: [], inTokens: 0, outTokens: 0, err429: 0, last429: "" };
+        const lim = getModelLimit(key);
+        const rpm = (b.rpmLog || []).filter(ts => now - ts < 60000).length;
+        const badge = b.err429 > 0
+          ? `<span class="badge" style="color:var(--danger); background:color-mix(in srgb, var(--danger) 12%, transparent);">429 × ${b.err429} (${b.last429})</span>`
+          : `<span class="badge ok">정상</span>`;
+        const totalTok = (b.inTokens + b.outTokens).toLocaleString("ko-KR");
+
+        let gaugeHtml = "";
+        if (lim.rpd > 0) {
+          const pctUsed = Math.min(100, Math.round((b.rpd / lim.rpd) * 100));
+          const rem = Math.max(0, lim.rpd - b.rpd);
+          const barColor = pctUsed >= 100 ? "var(--danger)" : (pctUsed >= 80 ? "#d9822b" : "var(--accent)");
+          gaugeHtml = `
+            <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted);">
+              <span>남은 일일 한도: <strong style="color:var(--text-main);">${rem} / ${lim.rpd}회</strong></span>
+              <span>${pctUsed}% 사용</span>
+            </div>
+            <div style="height:8px; background:var(--bg-subtle); border-radius:999px; overflow:hidden;">
+              <div style="height:100%; width:${pctUsed}%; background:${barColor}; transition:width 0.2s;"></div>
+            </div>`;
+        }
+
+        const safeKey = key.replace(/"/g, "&quot;");
+        return `<div class="history-item" style="flex-direction:column; align-items:stretch; gap:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong style="font-size:14px;">${key}${key === activeKey ? " (사용 중)" : ""}</strong>
+            ${badge}
+          </div>
+          ${gaugeHtml}
+          <div class="history-sub" style="white-space:normal;">
+            오늘 요청 <strong>${b.rpd}회</strong> · 최근 1분 <strong>${rpm}${lim.rpm > 0 ? "/" + lim.rpm : ""}회</strong> · 추정 토큰 <strong>${totalTok}</strong>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--text-muted);">
+            <label style="display:flex; align-items:center; gap:4px;">일일 한도(RPD)
+              <input type="number" min="0" max="100000" value="${lim.rpd}" data-limit-key="${safeKey}" data-limit-field="rpd" style="width:74px; padding:4px 6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; align-items:center; gap:4px;">분당(RPM)
+              <input type="number" min="0" max="10000" value="${lim.rpm}" data-limit-key="${safeKey}" data-limit-field="rpm" style="width:64px; padding:4px 6px; font-size:12px;" />
+            </label>
+          </div>
+        </div>`;
+      }).join("");
+
+      box.querySelectorAll("input[data-limit-key]").forEach(inp => {
+        inp.addEventListener("change", () => {
+          const k = inp.dataset.limitKey;
+          const f = inp.dataset.limitField;
+          const cur = { ...getModelLimit(k) };
+          cur[f] = Math.max(0, parseInt(inp.value, 10) || 0);
+          quotaLimits[k] = cur;
+          saveLimits();
+          updateQuotaPill();
+          renderQuotaModal();
+        });
+      });
+    }
 
     const defaultCfg = {
       provider: "gemini",
       geminiKeys: "",
-      geminiModel: "gemini-2.5-flash",
+      geminiModel: "gemini-4-hydrogen",
       openaiKey: "",
       openaiBaseUrl: "https://api.openai.com/v1",
-      openaiModel: "gpt-4.1-mini",
+      openaiModel: "gpt-6-luna",
       anthropicKey: "",
-      anthropicModel: "claude-sonnet-4-20250514",
+      anthropicModel: "claude-haiku-5-5",
       temperature: 0.7,
       chunkChars: 3000,
       systemPrompt: DEFAULT_PROMPT,
@@ -723,7 +948,7 @@
 
     let cfg = loadCfg();
     let cache = loadCache();
-    let currentEpisode = null; // { url, workTitle, titleOrig, titleKo, parasOrig, parasKo, prevUrl, nextUrl }
+    let currentEpisode = null;
     let keyIndex = 0;
     let isNative = Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kakuyomuBridge);
 
@@ -788,7 +1013,11 @@
       r.setProperty("--reader-indent", `${cfg.indentEm}em`);
       r.setProperty("--orig-opacity", String(cfg.origOpacity / 100));
 
-      const labels = { gemini: `Gemini · ${cfg.geminiModel}`, openai: `OpenAI · ${cfg.openaiModel}`, anthropic: `Claude · ${cfg.anthropicModel}` };
+      const labels = {
+        gemini: `Gemini · ${cfg.geminiModel}`,
+        openai: `OpenAI · ${cfg.openaiModel}`,
+        anthropic: `Claude · ${cfg.anthropicModel}`
+      };
       document.getElementById("providerBadge").textContent = labels[cfg.provider] || cfg.provider;
     }
 
@@ -861,20 +1090,28 @@
         for (let i = 0; i < keys.length; i++) {
           const k = keys[(keyIndex + i) % keys.length];
           try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.geminiModel || "gemini-2.5-flash")}:generateContent?key=${encodeURIComponent(k)}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.geminiModel || "gemini-4-hydrogen")}:generateContent?key=${encodeURIComponent(k)}`;
             const res = await fetch(url, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 systemInstruction: { parts: [{ text: systemText }] },
                 contents: [{ role: "user", parts: [{ text: userText }] }],
-                generationConfig: { temperature: Number(cfg.temperature) || 0.7 }
+                ...((() => {
+                  const m = (cfg.geminiModel || "").toLowerCase();
+                  const ignoresTemp = m.startsWith("gemini-4") || /gemini-3\.(5|6|7|8)/.test(m);
+                  return ignoresTemp ? {} : { generationConfig: { temperature: Number(cfg.temperature) || 0.7 } };
+                })())
               })
             });
             const data = await res.json();
-            if (!res.ok) throw new Error(data?.error?.message || `Gemini HTTP ${res.status}`);
+            if (!res.ok) {
+              if (res.status === 429) recordApiCall("gemini", cfg.geminiModel || "gemini-4-hydrogen", systemText + userText, "", true);
+              throw new Error(data?.error?.message || `Gemini HTTP ${res.status}`);
+            }
             const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
             if (!text) throw new Error("빈 응답이 반환되었습니다.");
+            recordApiCall("gemini", cfg.geminiModel || "gemini-4-hydrogen", systemText + userText, text, false);
             keyIndex = (keyIndex + i + 1) % keys.length;
             return text;
           } catch (err) {
@@ -894,8 +1131,8 @@
             "Authorization": `Bearer ${cfg.openaiKey}`
           },
           body: JSON.stringify({
-            model: cfg.openaiModel || "gpt-4.1-mini",
-            temperature: Number(cfg.temperature) || 0.7,
+            model: cfg.openaiModel || "gpt-6-luna",
+            ...(/gpt-6(\.\d)?-(astra|sol)/i.test(cfg.openaiModel || "") ? {} : { temperature: Number(cfg.temperature) || 0.7 }),
             messages: [
               { role: "system", content: systemText },
               { role: "user", content: userText }
@@ -903,9 +1140,13 @@
           })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data?.error?.message || `OpenAI HTTP ${res.status}`);
+        if (!res.ok) {
+          if (res.status === 429) recordApiCall("openai", cfg.openaiModel || "gpt-6-luna", systemText + userText, "", true);
+          throw new Error(data?.error?.message || `OpenAI HTTP ${res.status}`);
+        }
         const text = data?.choices?.[0]?.message?.content || "";
         if (!text) throw new Error("빈 응답이 반환되었습니다.");
+        recordApiCall("openai", cfg.openaiModel || "gpt-6-luna", systemText + userText, text, false);
         return text;
       }
 
@@ -920,17 +1161,21 @@
             "anthropic-dangerous-direct-browser-access": "true"
           },
           body: JSON.stringify({
-            model: cfg.anthropicModel || "claude-sonnet-4-20250514",
+            model: cfg.anthropicModel || "claude-haiku-5-5",
             max_tokens: 4096,
             system: systemText,
-            temperature: Math.min(1, Number(cfg.temperature) || 0.7),
+            ...(/(haiku|sonnet|opus|fable)-5/i.test(cfg.anthropicModel || "") ? {} : { temperature: Math.min(1, Number(cfg.temperature) || 0.7) }),
             messages: [{ role: "user", content: userText }]
           })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data?.error?.message || `Claude HTTP ${res.status}`);
+        if (!res.ok) {
+          if (res.status === 429) recordApiCall("anthropic", cfg.anthropicModel || "claude-haiku-5-5", systemText + userText, "", true);
+          throw new Error(data?.error?.message || `Claude HTTP ${res.status}`);
+        }
         const text = (data?.content || []).map(c => c.text || "").join("");
         if (!text) throw new Error("빈 응답이 반환되었습니다.");
+        recordApiCall("anthropic", cfg.anthropicModel || "claude-haiku-5-5", systemText + userText, text, false);
         return text;
       }
 
@@ -1212,6 +1457,13 @@
     document.getElementById("settingsBtn").addEventListener("click", openSettings);
     document.getElementById("closeSettingsBtn").addEventListener("click", () => document.getElementById("settingsModal").classList.remove("open"));
     document.getElementById("providerSelect").addEventListener("change", syncProviderPanels);
+    document.querySelectorAll(".model-chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const targetId = btn.dataset.target || "geminiModel";
+        document.getElementById(targetId).value = btn.dataset.model;
+        toast(`${btn.dataset.model} 선택됨 (저장 버튼을 눌러 적용)`);
+      });
+    });
     document.querySelectorAll(".modal-tab").forEach(tab => {
       tab.addEventListener("click", () => {
         document.querySelectorAll(".modal-tab").forEach(t => t.classList.remove("active"));
@@ -1229,12 +1481,12 @@
       cfg = {
         provider: document.getElementById("providerSelect").value,
         geminiKeys: document.getElementById("geminiKeys").value,
-        geminiModel: document.getElementById("geminiModel").value.trim() || "gemini-2.5-flash",
+        geminiModel: document.getElementById("geminiModel").value.trim() || "gemini-4-hydrogen",
         openaiKey: document.getElementById("openaiKey").value.trim(),
         openaiBaseUrl: document.getElementById("openaiBaseUrl").value.trim() || "https://api.openai.com/v1",
-        openaiModel: document.getElementById("openaiModel").value.trim() || "gpt-4.1-mini",
+        openaiModel: document.getElementById("openaiModel").value.trim() || "gpt-6-luna",
         anthropicKey: document.getElementById("anthropicKey").value.trim(),
-        anthropicModel: document.getElementById("anthropicModel").value.trim() || "claude-sonnet-4-20250514",
+        anthropicModel: document.getElementById("anthropicModel").value.trim() || "claude-haiku-5-5",
         temperature: Number(document.getElementById("temperature").value) || 0.7,
         chunkChars: Number(document.getElementById("chunkChars").value) || 3000,
         systemPrompt: document.getElementById("systemPrompt").value,
@@ -1251,6 +1503,7 @@
       };
       saveCfg();
       applyTheme();
+      updateQuotaPill();
       document.getElementById("settingsModal").classList.remove("open");
       toast("설정을 저장했습니다.");
     });
@@ -1302,7 +1555,52 @@
     });
 
     /* 초기 실행 */
+    function openQuotaModal() {
+      renderQuotaModal();
+      document.getElementById("quotaModal").classList.add("open");
+    }
+    document.getElementById("quotaBtn").addEventListener("click", openQuotaModal);
+    document.getElementById("quotaPill").addEventListener("click", openQuotaModal);
+    document.getElementById("closeQuotaBtn").addEventListener("click", () => document.getElementById("quotaModal").classList.remove("open"));
+    document.querySelectorAll(".open-ext-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const url = btn.dataset.url;
+        if (isNative) {
+          try {
+            await callBridge("openExternal", { url });
+            return;
+          } catch {
+            try { await navigator.clipboard.writeText(url); } catch {}
+            document.getElementById("extLinkHint").textContent = "구버전 앱에서는 링크를 복사했습니다. Safari 주소창에 붙여넣어 열어주세요.";
+            toast("링크 복사됨 — Safari에서 열어주세요");
+          }
+        } else {
+          window.open(url, "_blank", "noopener");
+        }
+      });
+    });
+    document.querySelectorAll(".copy-url-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const url = btn.dataset.url;
+        try {
+          await navigator.clipboard.writeText(url);
+          toast("AI Studio 비율제한 링크를 복사했습니다.");
+        } catch {
+          prompt("아래 링크를 복사해 Safari에서 열어주세요:", url);
+        }
+      });
+    });
+    document.getElementById("resetQuotaBtn").addEventListener("click", () => {
+      usage = { date: todayKey(), models: {} };
+      saveUsage();
+      updateQuotaPill();
+      renderQuotaModal();
+      toast("사용량 기록을 초기화했습니다.");
+    });
+    setInterval(updateQuotaPill, 15000);
+
     applyTheme();
+    updateQuotaPill();
     refreshLoginStatus();
   </script>
 </body>
