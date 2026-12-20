@@ -524,7 +524,7 @@
             <div class="batch-row">
               <label>시작 화 <input id="batchStart" type="number" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
               <label>끝 화 <input id="batchEnd" type="number" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
-              <button id="batchRunBtn" type="button" class="btn-primary">이어서 번역</button>
+              <button id="batchRunBtn" type="button" class="btn-primary">선택 범위 번역 시작</button>
               <button id="batchStopBtn" type="button" class="btn-danger" disabled>중단</button>
             </div>
             <div class="batch-row" style="margin-bottom:0;">
@@ -546,12 +546,18 @@
           </div>
         </div>
 
-        <div id="progressRow" style="display:none; align-items:center; gap:8px; margin-top:10px;">
-          <div class="progress-wrap" id="progressWrap" style="display:block; margin-top:0; flex:1; height:10px;">
-            <div class="progress-fill" id="progressFill"></div>
+        <div id="progressRow" style="display:none; flex-direction:column; gap:6px; margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--accent-soft); border:1px solid color-mix(in srgb, var(--accent) 28%, var(--border));">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; font-weight:600; color:var(--text-main);">
+            <span id="progressDetail" style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">번역 준비 중...</span>
+            <span id="progressTimer" style="color:var(--text-muted); white-space:nowrap;">0:00</span>
           </div>
-          <span id="progressPct" style="font-size:12px; font-weight:700; min-width:38px; text-align:right; color:var(--accent);">0%</span>
-          <button id="cancelTransBtn" type="button" class="btn-danger" style="padding:4px 10px; font-size:12px;">중단</button>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <div class="progress-wrap" id="progressWrap" style="display:block; margin-top:0; flex:1; height:12px; background:var(--bg-surface);">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <span id="progressPct" style="font-size:13px; font-weight:800; min-width:42px; text-align:right; color:var(--accent);">0%</span>
+            <button id="cancelTransBtn" type="button" class="btn-danger" style="padding:4px 10px; font-size:12px; background:var(--bg-surface);">중단</button>
+          </div>
         </div>
         <div class="status-bar">
           <span id="statusText">준비됨</span>
@@ -616,7 +622,7 @@
           <!-- Gemini -->
           <div id="cfgGemini">
             <div class="field">
-              <label>Gemini API 키 (줄바꿈으로 여러 개 입력 시 자동 순환)</label>
+              <label>Gemini API 키 (줄바꿈으로 여러 개 입력 시 오류·429 발생하면 다음 키로 자동 전환) <span id="geminiKeyCount" style="color:var(--accent); font-weight:700;"></span></label>
               <textarea id="geminiKeys" rows="3" placeholder="AIza..."></textarea>
             </div>
             <div class="field-grid">
@@ -1093,22 +1099,51 @@
 
     let currentAbort = null;
     let transStartAt = 0;
+    let transTimerHandle = null;
 
-    function setProgress(ratio, pctOverride = null) {
+    function formatElapsed(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${m}:${String(s).padStart(2, "0")}`;
+    }
+
+    function setKeepAwake(on) {
+      if (isNative) {
+        callBridge("setKeepAwake", { enabled: Boolean(on) }).catch(() => {});
+      }
+    }
+
+    function setProgress(ratio, detailText = null) {
       const row = document.getElementById("progressRow");
       const fill = document.getElementById("progressFill");
       const pctEl = document.getElementById("progressPct");
+      const detailEl = document.getElementById("progressDetail");
+      const timerEl = document.getElementById("progressTimer");
       if (ratio === null) {
         row.style.display = "none";
         fill.style.width = "0%";
         if (pctEl) pctEl.textContent = "0%";
+        if (detailEl) detailEl.textContent = "";
+        if (timerEl) timerEl.textContent = "0:00";
+        if (transTimerHandle) { clearInterval(transTimerHandle); transTimerHandle = null; }
         transStartAt = 0;
+        setKeepAwake(false);
       } else {
-        if (!transStartAt) transStartAt = Date.now();
-        const pct = pctOverride !== null ? pctOverride : Math.round(Math.max(0, Math.min(100, ratio * 100)));
+        if (!transStartAt) {
+          transStartAt = Date.now();
+          setKeepAwake(true);
+          if (transTimerHandle) clearInterval(transTimerHandle);
+          transTimerHandle = setInterval(() => {
+            if (!transStartAt) return;
+            const sec = Math.floor((Date.now() - transStartAt) / 1000);
+            if (timerEl) timerEl.textContent = formatElapsed(sec);
+          }, 1000);
+        }
+        const pct = Math.round(Math.max(0, Math.min(100, ratio * 100)));
         row.style.display = "flex";
         fill.style.width = `${pct}%`;
         if (pctEl) pctEl.textContent = `${pct}%`;
+        if (detailText !== null && detailEl) detailEl.textContent = detailText;
       }
     }
 
@@ -1209,7 +1244,14 @@
         if (!keys.length) throw new Error("설정에서 Gemini API 키를 입력해 주세요.");
         let lastErr;
         for (let i = 0; i < keys.length; i++) {
-          const k = keys[(keyIndex + i) % keys.length];
+          const actualIdx = (keyIndex + i) % keys.length;
+          const k = keys[actualIdx];
+          if (i > 0) {
+            const sw = `키 ${actualIdx + 1}/${keys.length}번으로 자동 전환해 재시도 중...`;
+            setStatus(sw);
+            const detailEl = document.getElementById("progressDetail");
+            if (detailEl) detailEl.textContent = sw;
+          }
           try {
             const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.geminiModel || "gemini-4-hydrogen")}:generateContent?key=${encodeURIComponent(k)}`;
             const res = await fetch(url, {
@@ -1254,6 +1296,9 @@
             return text;
           } catch (err) {
             lastErr = err;
+            if (err.name === "AbortError") throw err;
+            // 서버 정책상 강제 차단은 다른 키로 바꿔도 동일하므로 즉시 중단해 쿼터 절약
+            if (String(err.message || "").includes("PROHIBITED_CONTENT")) throw err;
           }
         }
         throw lastErr;
@@ -1338,9 +1383,22 @@
       return ids.map(id => map[String(id)] ?? "");
     }
 
-    async function translateLines(lines) {
-      const indexed = lines.map((t, i) => ({ id: i, text: t })).filter(x => x.text.trim().length > 0);
-      if (!indexed.length) return lines.map(() => "");
+    const STORAGE_WORK_TITLES = "kakuyomu_reader_work_titles_v1";
+    function loadWorkTitles() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_WORK_TITLES)) || {}; }
+      catch { return {}; }
+    }
+    let workTitleCache = loadWorkTitles();
+    function saveWorkTitles() {
+      try { localStorage.setItem(STORAGE_WORK_TITLES, JSON.stringify(workTitleCache)); } catch {}
+    }
+
+    async function translateLines(lines, onChunkDone = null, existingOut = null, startLabel = "") {
+      const result = existingOut && existingOut.length === lines.length ? existingOut.slice() : lines.map(() => "");
+      const indexed = lines
+        .map((t, i) => ({ id: i, text: t }))
+        .filter(x => x.text.trim().length > 0 && !(existingOut && existingOut[x.id] && !existingOut[x.id].startsWith("[번역 중단") && !existingOut[x.id].startsWith("[API 차단")));
+      if (!indexed.length) return result;
 
       const maxChars = Math.max(800, Number(cfg.chunkChars) || 3000);
       const chunks = [];
@@ -1358,28 +1416,52 @@
       if (cur.length) chunks.push(cur);
 
       const sys = buildSystemPrompt();
-      const result = lines.slice();
-
-      setProgress(0.05);
       let doneLines = 0;
       const totalLines = indexed.length;
       if (!currentAbort) currentAbort = new AbortController();
+
       for (let c = 0; c < chunks.length; c++) {
-        if (currentAbort.signal.aborted) throw new Error("번역을 중단했습니다.");
+        if (currentAbort.signal.aborted) {
+          // 중단되더라도 이미 번역된 구간은 콜백으로 저장하고 빠져나감
+          if (onChunkDone) onChunkDone(result, true);
+          throw new Error("번역을 중단했습니다. (진행된 분량 저장됨)");
+        }
         const chunk = chunks[c];
-        const elapsed = transStartAt ? Math.floor((Date.now() - transStartAt) / 1000) : 0;
-        setStatus(`번역 중 · ${c + 1}/${chunks.length}묶음 (${doneLines}/${totalLines}문단 · ${elapsed}초 경과)`);
+        const keyInfo = cfg.provider === "gemini" ? ` · 키 ${(keyIndex % Math.max(1, (cfg.geminiKeys || "").split("\n").filter(Boolean).length)) + 1}` : "";
+        const msg = `${startLabel ? startLabel + " · " : ""}묶음 ${c + 1}/${chunks.length} (${doneLines}/${totalLines}문단)${keyInfo}`;
+        setStatus(msg);
+        setProgress(Math.max(0.03, doneLines / totalLines), msg);
         const prompt = chunk.map(x => `[${x.id}] ${x.text}`).join("\n");
-        const out = await callAI(sys, prompt);
-        const parsed = parseTaggedOutput(out, chunk.map(x => x.id));
-        chunk.forEach((item, idx) => {
-          const val = (parsed[idx] || "").trim();
-          result[item.id] = applyReplace(val || item.text);
-        });
-        doneLines += chunk.length;
-        setProgress(doneLines / totalLines);
+        try {
+          const out = await callAI(sys, prompt);
+          const parsed = parseTaggedOutput(out, chunk.map(x => x.id));
+          chunk.forEach((item, idx) => {
+            const val = (parsed[idx] || "").trim();
+            result[item.id] = applyReplace(val || item.text);
+          });
+          doneLines += chunk.length;
+          setProgress(doneLines / totalLines, `${startLabel ? startLabel + " · " : ""}묶음 ${c + 1}/${chunks.length} 완료 (${doneLines}/${totalLines}문단)`);
+          if (onChunkDone) onChunkDone(result, false);
+        } catch (err) {
+          if (err.name === "AbortError" || currentAbort.signal.aborted) {
+            if (onChunkDone) onChunkDone(result, true);
+            throw new Error("번역을 중단했습니다. (진행된 분량 저장됨)");
+          }
+          const em = String(err.message || "");
+          if (em.includes("PROHIBITED_CONTENT") || em.includes("SAFETY") || em.includes("입력 차단") || em.includes("빈 응답")) {
+            // 해당 묶음만 표시하고 나머지는 계속 이어서 번역!
+            chunk.forEach(item => {
+              result[item.id] = `[API 차단 구간: ${em}]`;
+            });
+            doneLines += chunk.length;
+            if (onChunkDone) onChunkDone(result, true);
+            toast(`일부 구간 차단(${em}) — 저장 후 다음 구간 이어서 번역`);
+            continue;
+          }
+          if (onChunkDone) onChunkDone(result, true);
+          throw err;
+        }
       }
-      setProgress(null);
       return result;
     }
 
@@ -1390,7 +1472,8 @@
       const box = document.getElementById("readerContent");
 
       const metaParts = [];
-      if (ep.workTitle) metaParts.push(ep.workTitle);
+      const wLabel = ep.workTitleKo || workTitleCache[ep.workTitle] || ep.workTitle || "";
+      if (wLabel) metaParts.push(wLabel);
       if (ep.chapterIndex && ep.episodeIndex) {
         metaParts.push(`${ep.chapterIndex}장 ${ep.episodeIndex}화`);
       } else if (ep.episodeIndex) {
@@ -1466,43 +1549,78 @@
     }
 
     async function translateSingleEpisodeObj(url, metaOverride = {}, forceRetranslate = false) {
-      if (!forceRetranslate) {
-        const hit = cache.find(x => x.url === url);
-        if (hit) {
-          return { ...hit, ...metaOverride, chapterTitleKo: hit.chapterTitleKo || "" };
-        }
+      const hit = cache.find(x => x.url === url);
+      const hasPartial = hit && Array.isArray(hit.parasKo) && hit.parasKo.some((t, i) => (hit.parasOrig?.[i] || "").trim() && !t);
+      if (!forceRetranslate && hit && !hasPartial) {
+        return {
+          ...hit,
+          ...metaOverride,
+          workTitleKo: hit.workTitleKo || workTitleCache[hit.workTitle || metaOverride.workTitle] || "",
+          chapterTitleKo: hit.chapterTitleKo || ""
+        };
       }
+
       const ep = await callBridge("fetchEpisode", { url });
       if (ep.needsLogin) {
         throw new Error("구독/로그인 회차입니다. 우측 상단에서 카쿠요무 로그인 후 다시 시도해 주세요.");
       }
+
+      const origWorkTitle = metaOverride.workTitle || ep.workTitle || "";
+      const needWorkTitleTrans = Boolean(origWorkTitle && !workTitleCache[origWorkTitle]);
       const chTitle = metaOverride.chapterTitle || ep.chapterTitle || "";
       const isFirst = Boolean(metaOverride.isFirstInChapter || (chTitle && !ep.prevUrl));
+
       const headLines = [];
-      if (isFirst && chTitle) headLines.push(chTitle);
+      let workIdx = -1;
+      if (needWorkTitleTrans) { workIdx = headLines.length; headLines.push(origWorkTitle); }
+      let chapIdx = -1;
+      if (isFirst && chTitle) { chapIdx = headLines.length; headLines.push(chTitle); }
       const titleIdx = headLines.length;
       headLines.push(ep.title || "");
 
       const allLines = [...headLines, ...(ep.paragraphs || [])];
-      const translated = await translateLines(allLines);
+      const existingOut = (hasPartial && !forceRetranslate)
+        ? [...headLines.map(() => ""), ...(hit.parasKo || [])]
+        : null;
 
-      const item = {
-        url: ep.url || url,
-        workTitle: metaOverride.workTitle || ep.workTitle || "",
-        chapterTitle: chTitle,
-        chapterTitleKo: (isFirst && chTitle) ? (translated[0] || chTitle) : "",
-        chapterIndex: metaOverride.chapterIndex || 0,
-        episodeIndex: metaOverride.episodeIndex || 0,
-        isFirstInChapter: isFirst,
-        titleOrig: ep.title || "",
-        titleKo: translated[titleIdx] || ep.title || "",
-        parasOrig: ep.paragraphs || [],
-        parasKo: translated.slice(titleIdx + 1),
-        prevUrl: ep.prevUrl || "",
-        nextUrl: ep.nextUrl || ""
+      const buildItem = (arr) => {
+        if (workIdx >= 0 && arr[workIdx] && !arr[workIdx].startsWith("[API 차단")) {
+          workTitleCache[origWorkTitle] = arr[workIdx];
+          saveWorkTitles();
+        }
+        return {
+          url: ep.url || url,
+          workTitle: origWorkTitle,
+          workTitleKo: workTitleCache[origWorkTitle] || origWorkTitle,
+          chapterTitle: chTitle,
+          chapterTitleKo: chapIdx >= 0 ? (arr[chapIdx] || chTitle) : "",
+          chapterIndex: metaOverride.chapterIndex || 0,
+          episodeIndex: metaOverride.episodeIndex || 0,
+          isFirstInChapter: isFirst,
+          titleOrig: ep.title || "",
+          titleKo: arr[titleIdx] || ep.title || "",
+          parasOrig: ep.paragraphs || [],
+          parasKo: arr.slice(headLines.length),
+          prevUrl: ep.prevUrl || "",
+          nextUrl: ep.nextUrl || ""
+        };
       };
-      saveToCache(item);
-      return item;
+
+      const label = metaOverride.episodeIndex ? `${metaOverride.episodeIndex}화` : "";
+      const translated = await translateLines(
+        allLines,
+        (partialArr) => {
+          const partialItem = buildItem(partialArr);
+          saveToCache(partialItem);
+          if (!batchState.running) renderEpisode(partialItem);
+        },
+        existingOut,
+        label
+      );
+
+      const finalItem = buildItem(translated);
+      saveToCache(finalItem);
+      return finalItem;
     }
 
     async function loadWorkToc(url) {
@@ -1528,7 +1646,7 @@
     }
 
     function buildExportText(items, workTitle) {
-      const lines = [workTitle || "카쿠요무 번역본", ""];
+      const lines = [workTitleCache[workTitle] || workTitle || "카쿠요무 번역본", ""];
       items.forEach(ep => {
         const tag = ep.episodeIndex ? `[${ep.episodeIndex}화] ` : "";
         if (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) {
@@ -1543,7 +1661,7 @@
 
     function buildExportHtmlDoc(items, workTitle) {
       const esc = s => String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-      let body = `<h1>${esc(workTitle || "카쿠요무 번역본")}</h1>`;
+      let body = `<h1>${esc(workTitleCache[workTitle] || workTitle || "카쿠요무 번역본")}</h1>`;
       items.forEach(ep => {
         const tag = ep.episodeIndex ? `${ep.episodeIndex}화 · ` : "";
         if (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) {
@@ -1562,10 +1680,11 @@
       const chapEl = document.getElementById("readerChapter");
       const title = document.getElementById("readerTitle");
       const box = document.getElementById("readerContent");
-      meta.textContent = `${workTitle} · 총 ${items.length}화`;
+      const wt = workTitleCache[workTitle] || workTitle;
+      meta.textContent = `${wt} · 총 ${items.length}화`;
       meta.style.display = "block";
       if (chapEl) chapEl.style.display = "none";
-      title.textContent = `${workTitle} (전체 번역본)`;
+      title.textContent = `${wt} (전체 번역본)`;
       title.style.display = "block";
       box.innerHTML = "";
       items.forEach(ep => {
@@ -1581,13 +1700,27 @@
         h.style.cssText = "font-size:1.15em; margin:18px 0 10px; border-bottom:1px solid var(--border); padding-bottom:4px;";
         h.textContent = `${tag}${ep.titleKo || ep.titleOrig || ""}`;
         box.appendChild(h);
-        (ep.parasKo || []).forEach(txt => {
+        const origList = ep.parasOrig || [];
+        (ep.parasKo || []).forEach((txt, idx) => {
+          const orig = origList[idx] || "";
+          if (!txt.trim() && !orig.trim()) {
+            const sp = document.createElement("div");
+            sp.className = "para-empty";
+            box.appendChild(sp);
+            return;
+          }
           const div = document.createElement("div");
           div.className = "para-block";
           const pKo = document.createElement("p");
           pKo.className = "para-ko";
           pKo.textContent = txt;
           div.appendChild(pKo);
+          if (orig) {
+            const pOrig = document.createElement("p");
+            pOrig.className = "para-orig";
+            pOrig.textContent = orig;
+            div.appendChild(pOrig);
+          }
           box.appendChild(div);
         });
       });
@@ -1606,9 +1739,6 @@
       if (isWorkMainUrl(url)) {
         try {
           await loadWorkToc(url);
-          if (!batchState.running && batchState.episodes.length > 0) {
-            document.getElementById("batchRunBtn").click();
-          }
         } catch (err) {
           setProgress(null);
           setStatus(`오류: ${err.message}`);
@@ -1624,7 +1754,6 @@
           if (choice === "all") {
             try {
               await loadWorkToc(workMatch[1]);
-              document.getElementById("batchRunBtn").click();
             } catch (err) {
               setProgress(null);
               setStatus(`오류: ${err.message}`);
@@ -1640,6 +1769,7 @@
         setStatus("본문 불러오는 중...");
         setProgress(0.05);
         const item = await translateSingleEpisodeObj(url, {}, forceRetranslate);
+        setProgress(null);
         renderEpisode(item);
         setStatus("번역 완료");
       } catch (err) {
@@ -1717,9 +1847,6 @@
       if (!m) return toast("카쿠요무 작품 주소(/works/숫자)가 아닙니다.");
       try {
         await loadWorkToc(m[1]);
-        if (!batchState.running && batchState.episodes.length > 0) {
-          document.getElementById("batchRunBtn").click();
-        }
       } catch (err) {
         setProgress(null);
         setStatus(`오류: ${err.message}`);
@@ -1768,6 +1895,12 @@
     });
 
     /* 설정 모달 */
+    function updateKeyCountBadge() {
+      const el = document.getElementById("geminiKeyCount");
+      if (!el) return;
+      const n = (document.getElementById("geminiKeys")?.value || "").split("\n").map(s => s.trim()).filter(Boolean).length;
+      el.textContent = n > 0 ? `(현재 ${n}개 등록됨)` : "";
+    }
     function syncProviderPanels() {
       const p = document.getElementById("providerSelect").value;
       document.getElementById("cfgGemini").style.display = p === "gemini" ? "block" : "none";
@@ -1798,11 +1931,13 @@
       document.getElementById("indentEm").value = cfg.indentEm;
       document.getElementById("origOpacity").value = cfg.origOpacity;
       syncProviderPanels();
+      updateKeyCountBadge();
       document.getElementById("settingsModal").classList.add("open");
     }
     document.getElementById("settingsBtn").addEventListener("click", openSettings);
     document.getElementById("closeSettingsBtn").addEventListener("click", () => document.getElementById("settingsModal").classList.remove("open"));
     document.getElementById("providerSelect").addEventListener("change", syncProviderPanels);
+    document.getElementById("geminiKeys").addEventListener("input", updateKeyCountBadge);
     document.querySelectorAll(".model-chip").forEach(btn => {
       btn.addEventListener("click", () => {
         const targetId = btn.dataset.target || "geminiModel";
