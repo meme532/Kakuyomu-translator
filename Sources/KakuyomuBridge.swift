@@ -210,4 +210,70 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
             (() => {
               const titleEl = document.querySelector('.widget-episodeTitle, h1');
               const workEl = document.querySelector('.contentMain-header-workTitle a, #contentMain-header-workTitle');
-              const bodyEl = document.querySelector
+              const bodyEl = document.querySelector('.widget-episodeBody, .js-episode-body');
+              const prevEl = document.querySelector('a#contentMain-readPreviousEpisode, a[data-link-type="previous-episode"]');
+              const nextEl = document.querySelector('a#contentMain-readNextEpisode, a[data-link-type="next-episode"]');
+
+              const paragraphs = [];
+              if (bodyEl) {
+                const nodes = bodyEl.querySelectorAll('p');
+                if (nodes.length > 0) {
+                  nodes.forEach(p => {
+                    const clone = p.cloneNode(true);
+                    clone.querySelectorAll('rt, rp').forEach(r => r.remove());
+                    paragraphs.push(clone.textContent || '');
+                  });
+                } else {
+                  paragraphs.push(...(bodyEl.innerText || '').split(String.fromCharCode(10)));
+                }
+              }
+
+              const bodyText = (document.body && document.body.innerText) ? document.body.innerText : '';
+              const needsLogin = !bodyEl || (paragraphs.join('').trim().length === 0 && (
+                location.pathname.includes('login') ||
+                bodyText.includes('ログイン') ||
+                bodyText.includes('ネクスト')
+              ));
+
+              return {
+                url: location.href,
+                workTitle: workEl ? (workEl.textContent || '').trim() : '',
+                title: titleEl ? (titleEl.textContent || '').trim() : '',
+                paragraphs,
+                prevUrl: prevEl ? prevEl.href : '',
+                nextUrl: nextEl ? nextEl.href : '',
+                needsLogin
+              };
+            })();
+            """
+            webView.evaluateJavaScript(js) { [weak self] value, error in
+                guard let self = self else { return }
+                if let error = error {
+                    self.finish(.failure(error))
+                    return
+                }
+                guard let dict = value as? [String: Any] else {
+                    self.finish(.failure(NSError(domain: "KakuyomuFetcher", code: -1, userInfo: [NSLocalizedDescriptionKey: "페이지 내용을 읽지 못했습니다."])))
+                    return
+                }
+                self.finish(.success(dict))
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        finish(.failure(error))
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        finish(.failure(error))
+    }
+
+    private func finish(_ result: Result<[String: Any], Error>) {
+        let cb = completion
+        completion = nil
+        webView?.navigationDelegate = nil
+        webView = nil
+        cb?(result)
+    }
+}
