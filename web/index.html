@@ -1530,7 +1530,7 @@
     function buildExportText(items, workTitle) {
       const lines = [workTitle || "카쿠요무 번역본", ""];
       items.forEach(ep => {
-        const tag = ep.chapterIndex && ep.episodeIndex ? `[${ep.chapterIndex}장 ${ep.episodeIndex}화] ` : (ep.episodeIndex ? `[${ep.episodeIndex}화] ` : "");
+        const tag = ep.episodeIndex ? `[${ep.episodeIndex}화] ` : "";
         if (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) {
           lines.push("", `==============================`, `${ep.chapterTitleKo || ep.chapterTitle}`, `==============================`, "");
         }
@@ -1545,7 +1545,7 @@
       const esc = s => String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
       let body = `<h1>${esc(workTitle || "카쿠요무 번역본")}</h1>`;
       items.forEach(ep => {
-        const tag = ep.chapterIndex && ep.episodeIndex ? `${ep.chapterIndex}장 ${ep.episodeIndex}화 · ` : (ep.episodeIndex ? `${ep.episodeIndex}화 · ` : "");
+        const tag = ep.episodeIndex ? `${ep.episodeIndex}화 · ` : "";
         if (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) {
           body += `<h2 style="color:#3d6b56; margin-top:28px; border-bottom:1px solid #ccc; padding-bottom:4px;">${esc(ep.chapterTitleKo || ep.chapterTitle)}</h2>`;
         }
@@ -1577,7 +1577,7 @@
           box.appendChild(ch);
         }
         const h = document.createElement("h2");
-        const tag = ep.chapterIndex && ep.episodeIndex ? `${ep.chapterIndex}장 ${ep.episodeIndex}화 · ` : (ep.episodeIndex ? `${ep.episodeIndex}화 · ` : "");
+        const tag = ep.episodeIndex ? `${ep.episodeIndex}화 · ` : "";
         h.style.cssText = "font-size:1.15em; margin:18px 0 10px; border-bottom:1px solid var(--border); padding-bottom:4px;";
         h.textContent = `${tag}${ep.titleKo || ep.titleOrig || ""}`;
         box.appendChild(h);
@@ -1948,25 +1948,60 @@
       document.getElementById("batchRunBtn").disabled = true;
       document.getElementById("batchStopBtn").disabled = false;
 
-      const slice = batchState.episodes.slice(s - 1, e);
+      const queue = batchState.episodes.slice(s - 1, e).slice();
+      const followNext = (e === batchState.episodes.length);
+      const seenUrls = new Set(queue.map(q => q.url));
+      let skippedCount = 0;
       try {
-        for (let i = 0; i < slice.length; i++) {
+        for (let i = 0; i < queue.length; i++) {
           if (batchState.stopRequested) break;
-          const meta = slice[i];
-          setStatus(`일괄 번역 (${i + 1} / ${slice.length}화): ${meta.title}`);
-          setProgress((i + 0.1) / slice.length);
-          const done = await translateSingleEpisodeObj(meta.url, {
-            workTitle: batchState.workTitle,
-            chapterTitle: meta.chapterTitle || "",
-            chapterIndex: meta.chapterIndex || 0,
-            episodeIndex: meta.episodeIndex || (s + i),
-            isFirstInChapter: Boolean(meta.isFirstInChapter)
-          });
+          const meta = queue[i];
+          const globalNum = s + i;
+          setStatus(`일괄 번역 (${globalNum}화 · ${i + 1}/${queue.length}): ${meta.title || ""}`);
+          setProgress((i + 0.08) / queue.length);
+          let done;
+          try {
+            done = await translateSingleEpisodeObj(meta.url, {
+              workTitle: batchState.workTitle,
+              chapterTitle: meta.chapterTitle || "",
+              chapterIndex: meta.chapterIndex || 0,
+              episodeIndex: globalNum,
+              isFirstInChapter: Boolean(meta.isFirstInChapter)
+            });
+          } catch (epErr) {
+            if (epErr.name === "AbortError" || batchState.stopRequested) throw epErr;
+            const msg = String(epErr.message || "");
+            if (msg.includes("PROHIBITED_CONTENT") || msg.includes("SAFETY") || msg.includes("입력 차단") || msg.includes("빈 응답")) {
+              skippedCount += 1;
+              done = {
+                url: meta.url,
+                workTitle: batchState.workTitle,
+                chapterTitle: meta.chapterTitle || "",
+                chapterTitleKo: "",
+                chapterIndex: meta.chapterIndex || 0,
+                episodeIndex: globalNum,
+                isFirstInChapter: Boolean(meta.isFirstInChapter),
+                titleOrig: meta.title || `${globalNum}화`,
+                titleKo: `${meta.title || `${globalNum}화`} [API 차단으로 건너뜀]`,
+                parasOrig: [],
+                parasKo: [`[이 회차는 AI 제공자 정책(${msg})으로 번역되지 않아 건너뛰었습니다.]`],
+                prevUrl: "",
+                nextUrl: ""
+              };
+            } else {
+              throw epErr;
+            }
+          }
           batchState.results.push(done);
           renderBatchToReader(batchState.results, batchState.workTitle);
-          setProgress((i + 1) / slice.length);
+          if (followNext && i === queue.length - 1 && done.nextUrl && !seenUrls.has(done.nextUrl)) {
+            seenUrls.add(done.nextUrl);
+            queue.push({ url: done.nextUrl, title: `${s + queue.length}화`, chapterTitle: "", chapterIndex: 0, episodeIndex: s + queue.length, isFirstInChapter: false });
+          }
+          setProgress((i + 1) / queue.length);
         }
-        setStatus(batchState.stopRequested ? `일괄 번역 중단됨 (${batchState.results.length}화 저장)` : `일괄 번역 완료 (${batchState.results.length}화)`);
+        const skipNote = skippedCount > 0 ? ` · ${skippedCount}화 차단 건너뜀` : "";
+        setStatus(batchState.stopRequested ? `일괄 번역 중단됨 (${batchState.results.length}화 저장${skipNote})` : `일괄 번역 완료 (${batchState.results.length}화${skipNote})`);
       } catch (err) {
         setStatus(`일괄 번역 오류: ${err.message}`);
         toast(err.message);

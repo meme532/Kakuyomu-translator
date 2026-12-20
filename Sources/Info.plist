@@ -32,7 +32,8 @@
   <dict>
     <key>NSAllowsArbitraryLoads</key>
     <true/>
-    <key>UIBackgroundModes</key>
+  </dict>
+  <key>UIBackgroundModes</key>
   <array>
     <string>fetch</string>
   </array>
@@ -40,7 +41,6 @@
   <array>
     <string>com.user.kakuyomureader.refresh</string>
   </array>
-</dict>
   <key>UISupportedInterfaceOrientations</key>
   <array>
     <string>UIInterfaceOrientationPortrait</string>

@@ -247,43 +247,53 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
             if self.mode == "toc" {
                 js = """
                 (() => {
+                  const workId = (location.pathname.split('/works/')[1] || '').split('/')[0];
                   const workEl = document.querySelector('#workTitle a, h1 a, h1');
-                  const workTitle = workEl ? (workEl.textContent || '').trim() : document.title;
+                  let workTitle = workEl ? (workEl.textContent || '').trim() : document.title;
                   const episodes = [];
-                  let chapterIndex = 0;
-                  let episodeInChapter = 0;
-                  let globalEp = 0;
-                  let currentChapter = '';
 
-                  const items = document.querySelectorAll('.widget-toc-items li, ol.widget-toc-items > li');
-                  if (items.length > 0) {
-                    items.forEach(li => {
-                      const cls = li.className || '';
-                      if (cls.includes('chapter')) {
-                        chapterIndex += 1;
-                        episodeInChapter = 0;
-                        currentChapter = (li.textContent || '').trim();
-                        return;
-                      }
-                      const a = li.querySelector('a[href*="/episodes/"]');
-                      if (!a) return;
-                      globalEp += 1;
-                      episodeInChapter += 1;
-                      const tEl = a.querySelector('.widget-toc-episode-titleLabel') || a;
-                      episodes.push({
-                        url: a.href,
-                        title: (tEl.textContent || '').trim(),
-                        chapterTitle: currentChapter,
-                        chapterIndex: chapterIndex || 1,
-                        episodeIndex: episodeInChapter,
-                        globalIndex: globalEp,
-                        isFirstInChapter: episodeInChapter === 1 && currentChapter.length > 0
+                  // 1순위: Next.js __NEXT_DATA__의 __APOLLO_STATE__에서 접힌 회차까지 전체(예: 91화) 추출
+                  try {
+                    const nd = document.getElementById('__NEXT_DATA__');
+                    if (nd && nd.textContent) {
+                      const json = JSON.parse(nd.textContent);
+                      const apollo = (json.props && json.props.pageProps && json.props.pageProps.__APOLLO_STATE__) || {};
+                      const workObj = apollo['Work:' + workId];
+                      if (workObj && workObj.title) workTitle = workObj.title;
+                      const tocRefs = (workObj && workObj.tableOfContents) || [];
+                      let globalEp = 0;
+                      let chIdx = 0;
+                      tocRefs.forEach(ref => {
+                        const toc = apollo[ref.__ref] || ref;
+                        if (!toc) return;
+                        let chTitle = '';
+                        if (toc.chapter && toc.chapter.__ref && apollo[toc.chapter.__ref]) {
+                          chTitle = (apollo[toc.chapter.__ref].title || '').trim();
+                        }
+                        if (chTitle) chIdx += 1;
+                        const epRefs = toc.episodeUnions || [];
+                        epRefs.forEach((epRef, idx) => {
+                          const ep = apollo[epRef.__ref] || epRef;
+                          if (!ep || !ep.id) return;
+                          globalEp += 1;
+                          episodes.push({
+                            url: 'https://kakuyomu.jp/works/' + workId + '/episodes/' + ep.id,
+                            title: (ep.title || ('Episode ' + globalEp)).trim(),
+                            chapterTitle: chTitle,
+                            chapterIndex: chTitle ? chIdx : 0,
+                            episodeIndex: globalEp,
+                            globalIndex: globalEp,
+                            isFirstInChapter: idx === 0 && chTitle.length > 0
+                          });
+                        });
                       });
-                    });
-                  }
+                    }
+                  } catch (e) {}
 
+                  // 2순위: __NEXT_DATA__가 없거나 비어 있으면 DOM 폴백
                   if (episodes.length === 0) {
                     const seen = new Set();
+                    let globalEp = 0;
                     document.querySelectorAll('a[href*="/works/"][href*="/episodes/"]').forEach(a => {
                       const href = a.href.split('#')[0];
                       if (seen.has(href)) return;
