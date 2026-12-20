@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>카쿠요무 AI 리더</title>
+  <title>카쿠요무 번역기</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Serif+KR:wght@400;600&display=swap" />
@@ -437,6 +437,50 @@
       text-align: center;
     }
     .toast.show { opacity: 1; }
+
+    .reader-chapter {
+      font-family: var(--reader-font);
+      font-size: calc(var(--reader-size) + 1px);
+      font-weight: 700;
+      color: var(--accent);
+      margin: 6px 0 6px;
+    }
+    .batch-panel {
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-app);
+      display: none;
+    }
+    .batch-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+    @media print {
+      html, body, .app-shell, .main-scroll {
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+        background: #fff !important;
+        color: #111 !important;
+      }
+      .topbar, .bottombar, .input-card, .modal-backdrop, .toast {
+        display: none !important;
+      }
+      .reader-card {
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        max-width: none !important;
+      }
+      .para-block { page-break-inside: avoid; }
+    }
+
   </style>
 </head>
 <body>
@@ -444,7 +488,7 @@
     <!-- 상단 바 -->
     <header class="topbar">
       <div class="brand">
-        <span>카쿠요무 리더</span>
+        <span>카쿠요무 번역기</span>
         <span id="envBadge" class="badge">웹 모드</span>
       </div>
       <div class="topbar-actions">
@@ -469,7 +513,28 @@
             <button id="translateUrlBtn" type="button" class="btn-primary">번역</button>
           </div>
           <div class="hint" id="urlHint">
-            일반 회차와 <strong>카쿠요무 넥스트</strong> 구독 회차는 iPad 앱(.ipa) 안에서 로그인 후 자동으로 본문을 불러옵니다.
+            에피소드 주소(1화) 또는 <strong>소설 메인 주소(/works/...)</strong>를 넣으면 1화~마지막 화 일괄 번역도 가능합니다.
+          </div>
+          <div class="batch-panel" id="batchPanel">
+            <div class="batch-row" style="justify-content:space-between;">
+              <strong id="batchWorkTitle">소설 목차</strong>
+              <span id="batchCountInfo" style="color:var(--text-muted); font-size:12px;"></span>
+            </div>
+            <div class="batch-row">
+              <label>시작 화 <input id="batchStart" type="number" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
+              <label>끝 화 <input id="batchEnd" type="number" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
+              <button id="batchRunBtn" type="button" class="btn-primary">전체 번역 시작</button>
+              <button id="batchStopBtn" type="button" class="btn-danger" disabled>중단</button>
+            </div>
+            <div class="batch-row" style="margin-bottom:0;">
+              <span style="color:var(--text-muted); font-size:12px;">내보내기:</span>
+              <button id="exportTxtBtn" type="button" disabled>TXT</button>
+              <button id="exportDocBtn" type="button" disabled>DOC (Word/한글 호환)</button>
+              <button id="exportPdfBtn" type="button" disabled>PDF 인쇄 저장</button>
+            </div>
+            <div class="hint" style="margin-top:6px;">
+              ※ HWP 전용 바이너리는 웹에서 직접 만들 수 없어, <strong>DOC</strong> 또는 <strong>TXT</strong>로 저장해 한글(HWP)에서 열어 저장하시면 됩니다.
+            </div>
           </div>
         </div>
 
@@ -494,6 +559,7 @@
 
       <article class="reader-card" id="readerCard">
         <div id="readerMeta" class="reader-meta" style="display:none;"></div>
+        <div id="readerChapter" class="reader-chapter" style="display:none;"></div>
         <h1 id="readerTitle" class="reader-title" style="display:none;"></h1>
         <div id="readerContent">
           <div class="empty-state">
@@ -1243,11 +1309,28 @@
       const title = document.getElementById("readerTitle");
       const box = document.getElementById("readerContent");
 
-      if (ep.workTitle) {
-        meta.textContent = ep.workTitle;
+      const metaParts = [];
+      if (ep.workTitle) metaParts.push(ep.workTitle);
+      if (ep.chapterIndex && ep.episodeIndex) {
+        metaParts.push(`${ep.chapterIndex}장 ${ep.episodeIndex}화`);
+      } else if (ep.episodeIndex) {
+        metaParts.push(`${ep.episodeIndex}화`);
+      }
+      if (metaParts.length) {
+        meta.textContent = metaParts.join(" · ");
         meta.style.display = "block";
       } else {
         meta.style.display = "none";
+      }
+
+      const chapEl = document.getElementById("readerChapter");
+      if (chapEl) {
+        if (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) {
+          chapEl.textContent = `[장 제목] ${ep.chapterTitleKo || ep.chapterTitle}`;
+          chapEl.style.display = "block";
+        } else {
+          chapEl.style.display = "none";
+        }
       }
 
       if (ep.titleKo || ep.titleOrig) {
@@ -1296,49 +1379,166 @@
       saveCache();
     }
 
+    let batchState = { workTitle: "", episodes: [], results: [], running: false, stopRequested: false };
+
+    function isWorkMainUrl(url) {
+      return /^https?:\/\/kakuyomu\.jp\/works\/\d+\/?(?:\?.*)?$/i.test(url);
+    }
+
+    async function translateSingleEpisodeObj(url, metaOverride = {}, forceRetranslate = false) {
+      if (!forceRetranslate) {
+        const hit = cache.find(x => x.url === url);
+        if (hit) {
+          return { ...hit, ...metaOverride, chapterTitleKo: hit.chapterTitleKo || "" };
+        }
+      }
+      const ep = await callBridge("fetchEpisode", { url });
+      if (ep.needsLogin) {
+        throw new Error("구독/로그인 회차입니다. 우측 상단에서 카쿠요무 로그인 후 다시 시도해 주세요.");
+      }
+      const chTitle = metaOverride.chapterTitle || ep.chapterTitle || "";
+      const isFirst = Boolean(metaOverride.isFirstInChapter || (chTitle && !ep.prevUrl));
+      const headLines = [];
+      if (isFirst && chTitle) headLines.push(chTitle);
+      const titleIdx = headLines.length;
+      headLines.push(ep.title || "");
+
+      const allLines = [...headLines, ...(ep.paragraphs || [])];
+      const translated = await translateLines(allLines);
+
+      const item = {
+        url: ep.url || url,
+        workTitle: metaOverride.workTitle || ep.workTitle || "",
+        chapterTitle: chTitle,
+        chapterTitleKo: (isFirst && chTitle) ? (translated[0] || chTitle) : "",
+        chapterIndex: metaOverride.chapterIndex || 0,
+        episodeIndex: metaOverride.episodeIndex || 0,
+        isFirstInChapter: isFirst,
+        titleOrig: ep.title || "",
+        titleKo: translated[titleIdx] || ep.title || "",
+        parasOrig: ep.paragraphs || [],
+        parasKo: translated.slice(titleIdx + 1),
+        prevUrl: ep.prevUrl || "",
+        nextUrl: ep.nextUrl || ""
+      };
+      saveToCache(item);
+      return item;
+    }
+
+    async function loadWorkToc(url) {
+      setStatus("소설 목차 불러오는 중...");
+      setProgress(0.08);
+      const toc = await callBridge("fetchWorkToc", { url });
+      setProgress(null);
+      if (!toc.episodes || !toc.episodes.length) {
+        throw new Error("소설 목차를 찾지 못했습니다. 주소를 확인하거나 로그인 후 다시 시도해 주세요.");
+      }
+      batchState = { workTitle: toc.workTitle || "소설", episodes: toc.episodes, results: [], running: false, stopRequested: false };
+      document.getElementById("batchWorkTitle").textContent = batchState.workTitle;
+      document.getElementById("batchCountInfo").textContent = `총 ${batchState.episodes.length}화`;
+      document.getElementById("batchStart").value = 1;
+      document.getElementById("batchEnd").value = batchState.episodes.length;
+      document.getElementById("batchEnd").max = batchState.episodes.length;
+      document.getElementById("batchPanel").style.display = "block";
+      document.getElementById("exportTxtBtn").disabled = true;
+      document.getElementById("exportDocBtn").disabled = true;
+      document.getElementById("exportPdfBtn").disabled = true;
+      setStatus(`목차 로드 완료 (${batchState.episodes.length}화)`);
+      toast("범위를 확인하고 '전체 번역 시작'을 눌러주세요.");
+    }
+
+    function buildExportText(items, workTitle) {
+      const lines = [workTitle || "카쿠요무 번역본", ""];
+      items.forEach(ep => {
+        const tag = ep.chapterIndex && ep.episodeIndex ? `[${ep.chapterIndex}장 ${ep.episodeIndex}화] ` : (ep.episodeIndex ? `[${ep.episodeIndex}화] ` : "");
+        if (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) {
+          lines.push("", `==============================`, `${ep.chapterTitleKo || ep.chapterTitle}`, `==============================`, "");
+        }
+        lines.push(`${tag}${ep.titleKo || ep.titleOrig || ""}`, "");
+        lines.push(...(ep.parasKo || []));
+        lines.push("", "");
+      });
+      return lines.join("\n");
+    }
+
+    function buildExportHtmlDoc(items, workTitle) {
+      const esc = s => String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+      let body = `<h1>${esc(workTitle || "카쿠요무 번역본")}</h1>`;
+      items.forEach(ep => {
+        const tag = ep.chapterIndex && ep.episodeIndex ? `${ep.chapterIndex}장 ${ep.episodeIndex}화 · ` : (ep.episodeIndex ? `${ep.episodeIndex}화 · ` : "");
+        if (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) {
+          body += `<h2 style="color:#3d6b56; margin-top:28px; border-bottom:1px solid #ccc; padding-bottom:4px;">${esc(ep.chapterTitleKo || ep.chapterTitle)}</h2>`;
+        }
+        body += `<h3 style="margin-top:20px;">${esc(tag + (ep.titleKo || ep.titleOrig || ""))}</h3>`;
+        (ep.parasKo || []).forEach(p => {
+          body += p.trim() ? `<p style="line-height:1.8; margin:0 0 8px;">${esc(p)}</p>` : `<p style="height:10px;"></p>`;
+        });
+      });
+      return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(workTitle)}</title></head><body style="font-family:'Malgun Gothic','Pretendard',sans-serif; max-width:760px; margin:24px auto;">${body}</body></html>`;
+    }
+
+    function renderBatchToReader(items, workTitle) {
+      const meta = document.getElementById("readerMeta");
+      const chapEl = document.getElementById("readerChapter");
+      const title = document.getElementById("readerTitle");
+      const box = document.getElementById("readerContent");
+      meta.textContent = `${workTitle} · 총 ${items.length}화`;
+      meta.style.display = "block";
+      if (chapEl) chapEl.style.display = "none";
+      title.textContent = `${workTitle} (전체 번역본)`;
+      title.style.display = "block";
+      box.innerHTML = "";
+      items.forEach(ep => {
+        if (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) {
+          const ch = document.createElement("div");
+          ch.className = "reader-chapter";
+          ch.style.marginTop = "26px";
+          ch.textContent = `[장 제목] ${ep.chapterTitleKo || ep.chapterTitle}`;
+          box.appendChild(ch);
+        }
+        const h = document.createElement("h2");
+        const tag = ep.chapterIndex && ep.episodeIndex ? `${ep.chapterIndex}장 ${ep.episodeIndex}화 · ` : (ep.episodeIndex ? `${ep.episodeIndex}화 · ` : "");
+        h.style.cssText = "font-size:1.15em; margin:18px 0 10px; border-bottom:1px solid var(--border); padding-bottom:4px;";
+        h.textContent = `${tag}${ep.titleKo || ep.titleOrig || ""}`;
+        box.appendChild(h);
+        (ep.parasKo || []).forEach(txt => {
+          const div = document.createElement("div");
+          div.className = "para-block";
+          const pKo = document.createElement("p");
+          pKo.className = "para-ko";
+          pKo.textContent = txt;
+          div.appendChild(pKo);
+          box.appendChild(div);
+        });
+      });
+    }
+
     async function handleTranslateUrl(targetUrl, forceRetranslate = false) {
       const url = (targetUrl || document.getElementById("urlInput").value).trim();
       if (!url) return toast("카쿠요무 주소를 입력해 주세요.");
       document.getElementById("urlInput").value = url;
-
-      if (!forceRetranslate) {
-        const hit = cache.find(x => x.url === url);
-        if (hit) {
-          renderEpisode(hit);
-          setStatus("캐시에서 불러옴");
-          return toast("저장된 번역을 불러왔습니다.");
-        }
-      }
 
       if (!isNative) {
         setStatus("앱(.ipa) 환경 필요");
         return toast("카쿠요무 URL 직접 불러오기는 iPad 앱(.ipa)에서 동작합니다.");
       }
 
+      if (isWorkMainUrl(url)) {
+        try {
+          await loadWorkToc(url);
+        } catch (err) {
+          setProgress(null);
+          setStatus(`오류: ${err.message}`);
+          toast(err.message);
+        }
+        return;
+      }
+
       try {
         setStatus("본문 불러오는 중...");
         setProgress(0.08);
-        const ep = await callBridge("fetchEpisode", { url });
-        if (ep.needsLogin) {
-          setProgress(null);
-          setStatus("로그인 필요 (카쿠요무 넥스트)");
-          toast("구독/로그인 회차입니다. 우측 상단에서 로그인해 주세요.");
-          return;
-        }
-        const allLines = [ep.title || "", ...(ep.paragraphs || [])];
-        const translated = await translateLines(allLines);
-        const item = {
-          url: ep.url || url,
-          workTitle: ep.workTitle || "",
-          titleOrig: ep.title || "",
-          titleKo: translated[0] || ep.title || "",
-          parasOrig: ep.paragraphs || [],
-          parasKo: translated.slice(1),
-          prevUrl: ep.prevUrl || "",
-          nextUrl: ep.nextUrl || ""
-        };
+        const item = await translateSingleEpisodeObj(url, {}, forceRetranslate);
         renderEpisode(item);
-        saveToCache(item);
         setStatus("번역 완료");
       } catch (err) {
         setProgress(null);
@@ -1401,7 +1601,11 @@
       if (!currentEpisode) return;
       const lines = [];
       if (currentEpisode.workTitle) lines.push(currentEpisode.workTitle);
-      if (currentEpisode.titleKo) lines.push(currentEpisode.titleKo);
+      if (currentEpisode.isFirstInChapter && (currentEpisode.chapterTitleKo || currentEpisode.chapterTitle)) {
+        lines.push(`[장] ${currentEpisode.chapterTitleKo || currentEpisode.chapterTitle}`);
+      }
+      const tag = currentEpisode.chapterIndex && currentEpisode.episodeIndex ? `${currentEpisode.chapterIndex}장 ${currentEpisode.episodeIndex}화 · ` : (currentEpisode.episodeIndex ? `${currentEpisode.episodeIndex}화 · ` : "");
+      if (currentEpisode.titleKo || currentEpisode.titleOrig) lines.push(`${tag}${currentEpisode.titleKo || currentEpisode.titleOrig}`);
       lines.push("");
       lines.push(...currentEpisode.parasKo);
       const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
@@ -1590,6 +1794,84 @@
         }
       });
     });
+    document.getElementById("batchRunBtn").addEventListener("click", async () => {
+      if (!batchState.episodes.length || batchState.running) return;
+      const s = Math.max(1, parseInt(document.getElementById("batchStart").value, 10) || 1);
+      const e = Math.min(batchState.episodes.length, parseInt(document.getElementById("batchEnd").value, 10) || batchState.episodes.length);
+      if (s > e) return toast("시작 화가 끝 화보다 클 수 없습니다.");
+      batchState.running = true;
+      batchState.stopRequested = false;
+      batchState.results = [];
+      document.getElementById("batchRunBtn").disabled = true;
+      document.getElementById("batchStopBtn").disabled = false;
+
+      const slice = batchState.episodes.slice(s - 1, e);
+      try {
+        for (let i = 0; i < slice.length; i++) {
+          if (batchState.stopRequested) break;
+          const meta = slice[i];
+          setStatus(`일괄 번역 (${i + 1} / ${slice.length}화): ${meta.title}`);
+          setProgress((i + 0.1) / slice.length);
+          const done = await translateSingleEpisodeObj(meta.url, {
+            workTitle: batchState.workTitle,
+            chapterTitle: meta.chapterTitle || "",
+            chapterIndex: meta.chapterIndex || 0,
+            episodeIndex: meta.episodeIndex || (s + i),
+            isFirstInChapter: Boolean(meta.isFirstInChapter)
+          });
+          batchState.results.push(done);
+          renderBatchToReader(batchState.results, batchState.workTitle);
+          setProgress((i + 1) / slice.length);
+        }
+        setStatus(batchState.stopRequested ? `일괄 번역 중단됨 (${batchState.results.length}화 저장)` : `일괄 번역 완료 (${batchState.results.length}화)`);
+      } catch (err) {
+        setStatus(`일괄 번역 오류: ${err.message}`);
+        toast(err.message);
+      } finally {
+        batchState.running = false;
+        setProgress(null);
+        document.getElementById("batchRunBtn").disabled = false;
+        document.getElementById("batchStopBtn").disabled = true;
+        const hasRes = batchState.results.length > 0;
+        document.getElementById("exportTxtBtn").disabled = !hasRes;
+        document.getElementById("exportDocBtn").disabled = !hasRes;
+        document.getElementById("exportPdfBtn").disabled = !hasRes;
+      }
+    });
+
+    document.getElementById("batchStopBtn").addEventListener("click", () => {
+      batchState.stopRequested = true;
+      toast("현재 화가 끝나면 중단합니다.");
+    });
+
+    document.getElementById("exportTxtBtn").addEventListener("click", () => {
+      if (!batchState.results.length) return;
+      const txt = buildExportText(batchState.results, batchState.workTitle);
+      const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${(batchState.workTitle || "kakuyomu").replace(/[\\/:*?"<>|]/g, "_")}.txt`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    document.getElementById("exportDocBtn").addEventListener("click", () => {
+      if (!batchState.results.length) return;
+      const docHtml = buildExportHtmlDoc(batchState.results, batchState.workTitle);
+      const blob = new Blob([docHtml], { type: "application/msword;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${(batchState.workTitle || "kakuyomu").replace(/[\\/:*?"<>|]/g, "_")}.doc`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    document.getElementById("exportPdfBtn").addEventListener("click", () => {
+      if (!batchState.results.length) return;
+      renderBatchToReader(batchState.results, batchState.workTitle);
+      setTimeout(() => window.print(), 250);
+    });
+
     document.getElementById("resetQuotaBtn").addEventListener("click", () => {
       usage = { date: todayKey(), models: {} };
       saveUsage();

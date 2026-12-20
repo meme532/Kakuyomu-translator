@@ -51,6 +51,13 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
             }
             fetchEpisode(url: url, reqId: reqId)
 
+        case "fetchWorkToc":
+            guard let rawUrl = body["url"] as? String, let url = URL(string: rawUrl) else {
+                resolve(reqId: reqId, ok: false, payload: ["message": "올바른 소설 메인 URL이 아닙니다."])
+                return
+            }
+            fetchWorkToc(url: url, reqId: reqId)
+
         default:
             resolve(reqId: reqId, ok: false, payload: ["message": "지원하지 않는 요청입니다: \(action)"])
         }
@@ -93,6 +100,22 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
                 store.delete(cookie) { group.leave() }
             }
             group.notify(queue: .main) { completion() }
+        }
+    }
+
+    private func fetchWorkToc(url: URL, reqId: String) {
+        let f = KakuyomuEpisodeFetcher()
+        self.fetcher = f
+        f.fetchToc(url: url) { [weak self] result in
+            DispatchQueue.main.async {
+                self?.fetcher = nil
+                switch result {
+                case .success(let payload):
+                    self?.resolve(reqId: reqId, ok: true, payload: payload)
+                case .failure(let error):
+                    self?.resolve(reqId: reqId, ok: false, payload: ["message": error.localizedDescription])
+                }
+            }
         }
     }
 
@@ -192,8 +215,22 @@ struct KakuyomuLoginWebView: UIViewRepresentable {
 final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
     private var webView: WKWebView?
     private var completion: ((Result<[String: Any], Error>) -> Void)?
+    private var mode: String = "episode"
 
     func fetch(url: URL, completion: @escaping (Result<[String: Any], Error>) -> Void) {
+        self.mode = "episode"
+        self.completion = completion
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = WKWebsiteDataStore.default()
+        let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 1024, height: 768), configuration: config)
+        wv.navigationDelegate = self
+        self.webView = wv
+        wv.load(URLRequest(url: url))
+    }
+
+    func fetchToc(url: URL, completion: @escaping (Result<[String: Any], Error>) -> Void) {
+        self.mode = "toc"
         self.completion = completion
 
         let config = WKWebViewConfiguration()
@@ -205,8 +242,70 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-            let js = """
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+            let js: String
+            if self.mode == "toc" {
+                js = """
+                (() => {
+                  const workEl = document.querySelector('#workTitle a, h1 a, h1');
+                  const workTitle = workEl ? (workEl.textContent || '').trim() : document.title;
+                  const episodes = [];
+                  let chapterIndex = 0;
+                  let episodeInChapter = 0;
+                  let globalEp = 0;
+                  let currentChapter = '';
+
+                  const items = document.querySelectorAll('.widget-toc-items li, ol.widget-toc-items > li');
+                  if (items.length > 0) {
+                    items.forEach(li => {
+                      const cls = li.className || '';
+                      if (cls.includes('chapter')) {
+                        chapterIndex += 1;
+                        episodeInChapter = 0;
+                        currentChapter = (li.textContent || '').trim();
+                        return;
+                      }
+                      const a = li.querySelector('a[href*="/episodes/"]');
+                      if (!a) return;
+                      globalEp += 1;
+                      episodeInChapter += 1;
+                      const tEl = a.querySelector('.widget-toc-episode-titleLabel') || a;
+                      episodes.push({
+                        url: a.href,
+                        title: (tEl.textContent || '').trim(),
+                        chapterTitle: currentChapter,
+                        chapterIndex: chapterIndex || 1,
+                        episodeIndex: episodeInChapter,
+                        globalIndex: globalEp,
+                        isFirstInChapter: episodeInChapter === 1 && currentChapter.length > 0
+                      });
+                    });
+                  }
+
+                  if (episodes.length === 0) {
+                    const seen = new Set();
+                    document.querySelectorAll('a[href*="/works/"][href*="/episodes/"]').forEach(a => {
+                      const href = a.href.split('#')[0];
+                      if (seen.has(href)) return;
+                      seen.add(href);
+                      globalEp += 1;
+                      episodes.push({
+                        url: href,
+                        title: (a.textContent || '').trim() || ('Episode ' + globalEp),
+                        chapterTitle: '',
+                        chapterIndex: 0,
+                        episodeIndex: globalEp,
+                        globalIndex: globalEp,
+                        isFirstInChapter: false
+                      });
+                    });
+                  }
+
+                  return { workTitle, episodes };
+                })();
+                """
+            } else {
+                js = """
             (() => {
               const titleEl = document.querySelector('.widget-episodeTitle, h1');
               const workEl = document.querySelector('.contentMain-header-workTitle a, #contentMain-header-workTitle');
@@ -235,9 +334,11 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                 bodyText.includes('ネクスト')
               ));
 
+              const chapEl = document.querySelector('.widget-toc-chapterTitle, .chapterTitle, .contentMain-header-chapterTitle');
               return {
                 url: location.href,
                 workTitle: workEl ? (workEl.textContent || '').trim() : '',
+                chapterTitle: chapEl ? (chapEl.textContent || '').trim() : '',
                 title: titleEl ? (titleEl.textContent || '').trim() : '',
                 paragraphs,
                 prevUrl: prevEl ? prevEl.href : '',
@@ -246,6 +347,7 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
               };
             })();
             """
+            }
             webView.evaluateJavaScript(js) { [weak self] value, error in
                 guard let self = self else { return }
                 if let error = error {
