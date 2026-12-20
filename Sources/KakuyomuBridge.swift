@@ -1,0 +1,259 @@
+import SwiftUI
+import WebKit
+
+final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler {
+    @Published var showLoginSheet = false
+    weak var mainWebView: WKWebView?
+
+    private var pendingLoginReqId: String?
+    private var fetcher: KakuyomuEpisodeFetcher?
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "kakuyomuBridge",
+              let body = message.body as? [String: Any],
+              let reqId = body["id"] as? String,
+              let action = body["action"] as? String else {
+            return
+        }
+
+        switch action {
+        case "openLogin":
+            pendingLoginReqId = reqId
+            DispatchQueue.main.async {
+                self.showLoginSheet = true
+            }
+
+        case "checkLogin":
+            checkLoginCookie { loggedIn in
+                self.resolve(reqId: reqId, ok: true, payload: ["loggedIn": loggedIn])
+            }
+
+        case "logout":
+            clearKakuyomuCookies {
+                self.resolve(reqId: reqId, ok: true, payload: ["loggedIn": false])
+            }
+
+        case "fetchEpisode":
+            guard let rawUrl = body["url"] as? String, let url = URL(string: rawUrl) else {
+                resolve(reqId: reqId, ok: false, payload: ["message": "올바른 카쿠요무 URL이 아닙니다."])
+                return
+            }
+            fetchEpisode(url: url, reqId: reqId)
+
+        default:
+            resolve(reqId: reqId, ok: false, payload: ["message": "지원하지 않는 요청입니다: \(action)"])
+        }
+    }
+
+    func handleLoginDismissed() {
+        guard let reqId = pendingLoginReqId else { return }
+        pendingLoginReqId = nil
+        checkLoginCookie { loggedIn in
+            self.resolve(reqId: reqId, ok: true, payload: ["loggedIn": loggedIn])
+        }
+    }
+
+    private func checkLoginCookie(completion: @escaping (Bool) -> Void) {
+        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
+            let hasSession = cookies.contains { cookie in
+                cookie.domain.contains("kakuyomu.jp") &&
+                (cookie.name.lowercased().contains("session") || cookie.name.contains("user") || cookie.name.contains("next"))
+            }
+            DispatchQueue.main.async {
+                completion(hasSession)
+            }
+        }
+    }
+
+    private func clearKakuyomuCookies(completion: @escaping () -> Void) {
+        let store = WKWebsiteDataStore.default().httpCookieStore
+        store.getAllCookies { cookies in
+            let targets = cookies.filter { $0.domain.contains("kakuyomu.jp") }
+            let group = DispatchGroup()
+            for cookie in targets {
+                group.enter()
+                store.delete(cookie) { group.leave() }
+            }
+            group.notify(queue: .main) { completion() }
+        }
+    }
+
+    private func fetchEpisode(url: URL, reqId: String) {
+        let f = KakuyomuEpisodeFetcher()
+        self.fetcher = f
+        f.fetch(url: url) { [weak self] result in
+            DispatchQueue.main.async {
+                self?.fetcher = nil
+                switch result {
+                case .success(let payload):
+                    self?.resolve(reqId: reqId, ok: true, payload: payload)
+                case .failure(let error):
+                    self?.resolve(reqId: reqId, ok: false, payload: ["message": error.localizedDescription])
+                }
+            }
+        }
+    }
+
+    private func resolve(reqId: String, ok: Bool, payload: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8) else { return }
+        let safeId = reqId.replacingOccurrences(of: "'", with: "")
+        let js = "window.__onNativeResult && window.__onNativeResult('\(safeId)', \(ok ? "true" : "false"), \(json));"
+        DispatchQueue.main.async {
+            self.mainWebView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+}
+
+struct MainWebView: UIViewRepresentable {
+    let url: URL
+    let bridge: KakuyomuBridge
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = WKWebsiteDataStore.default()
+        config.userContentController.add(bridge, name: "kakuyomuBridge")
+        config.allowsInlineMediaPlayback = true
+
+        let webView = WKWebView(frame: .zero, configuration: config)
+        // iPadOS 상·하단 자동 인셋과 CSS safe-area의 중복/겹침 방지
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.bounces = false
+        webView.isOpaque = false
+        webView.backgroundColor = UIColor(red: 0.965, green: 0.957, blue: 0.937, alpha: 1.0)
+        webView.scrollView.backgroundColor = webView.backgroundColor
+
+        bridge.mainWebView = webView
+
+        var req = URLRequest(url: url)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        webView.load(req)
+        return webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+struct KakuyomuLoginSheet: View {
+    let bridge: KakuyomuBridge
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            KakuyomuLoginWebView()
+                .navigationTitle("카쿠요무 로그인")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("닫기") { dismiss() }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("완료") { dismiss() }
+                    }
+                }
+        }
+    }
+}
+
+struct KakuyomuLoginWebView: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        // 메인 앱/추출기와 동일한 쿠키 저장소를 공유해 카쿠요무 넥스트 세션 유지
+        config.websiteDataStore = WKWebsiteDataStore.default()
+        let webView = WKWebView(frame: .zero, configuration: config)
+        if let url = URL(string: "https://kakuyomu.jp/login") {
+            webView.load(URLRequest(url: url))
+        }
+        return webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
+    private var webView: WKWebView?
+    private var completion: ((Result<[String: Any], Error>) -> Void)?
+
+    func fetch(url: URL, completion: @escaping (Result<[String: Any], Error>) -> Void) {
+        self.completion = completion
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = WKWebsiteDataStore.default()
+        let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 1024, height: 768), configuration: config)
+        wv.navigationDelegate = self
+        self.webView = wv
+        wv.load(URLRequest(url: url))
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            let js = """
+            (() => {
+              const titleEl = document.querySelector('.widget-episodeTitle, h1');
+              const workEl = document.querySelector('.contentMain-header-workTitle a, #contentMain-header-workTitle');
+              const bodyEl = document.querySelector('.widget-episodeBody, .js-episode-body');
+              const prevEl = document.querySelector('a#contentMain-readPreviousEpisode, a[data-link-type="previous-episode"]');
+              const nextEl = document.querySelector('a#contentMain-readNextEpisode, a[data-link-type="next-episode"]');
+
+              const paragraphs = [];
+              if (bodyEl) {
+                const nodes = bodyEl.querySelectorAll('p');
+                if (nodes.length > 0) {
+                  nodes.forEach(p => {
+                    const clone = p.cloneNode(true);
+                    clone.querySelectorAll('rt, rp').forEach(r => r.remove());
+                    paragraphs.push(clone.textContent || '');
+                  });
+                } else {
+                  paragraphs.push(...(bodyEl.innerText || '').split(/\n/));
+                }
+              }
+
+              const needsLogin = !bodyEl || (paragraphs.join('').trim().length === 0 && (
+                location.pathname.includes('login') ||
+                document.body.innerText.includes('ログイン') ||
+                document.body.innerText.includes('ネクスト')
+              ));
+
+              return {
+                url: location.href,
+                workTitle: workEl ? (workEl.textContent || '').trim() : '',
+                title: titleEl ? (titleEl.textContent || '').trim() : '',
+                paragraphs,
+                prevUrl: prevEl ? prevEl.href : '',
+                nextUrl: nextEl ? nextEl.href : '',
+                needsLogin
+              };
+            })();
+            """
+            webView.evaluateJavaScript(js) { [weak self] value, error in
+                guard let self = self else { return }
+                if let error = error {
+                    self.finish(.failure(error))
+                    return
+                }
+                guard let dict = value as? [String: Any] else {
+                    self.finish(.failure(NSError(domain: "KakuyomuFetcher", code: -1, userInfo: [NSLocalizedDescriptionKey: "페이지 내용을 읽지 못했습니다."])))
+                    return
+                }
+                self.finish(.success(dict))
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        finish(.failure(error))
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        finish(.failure(error))
+    }
+
+    private func finish(_ result: Result<[String: Any], Error>) {
+        let cb = completion
+        completion = nil
+        webView?.navigationDelegate = nil
+        webView = nil
+        cb?(result)
+    }
+}
