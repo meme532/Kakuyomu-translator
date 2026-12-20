@@ -508,9 +508,10 @@
         </div>
 
         <div id="urlPanel">
-          <div class="input-row">
-            <input id="urlInput" type="url" placeholder="https://kakuyomu.jp/works/.../episodes/..." autocomplete="off" />
+          <div class="input-row" style="flex-wrap:wrap;">
+            <input id="urlInput" type="url" placeholder="https://kakuyomu.jp/works/... 또는 에피소드 주소" autocomplete="off" style="flex:1; min-width:200px;" />
             <button id="translateUrlBtn" type="button" class="btn-primary">번역</button>
+            <button id="translateAllBtn" type="button">전체 번역</button>
           </div>
           <div class="hint" id="urlHint">
             에피소드 주소(1화) 또는 <strong>소설 메인 주소(/works/...)</strong>를 넣으면 1화~마지막 화 일괄 번역도 가능합니다.
@@ -523,7 +524,7 @@
             <div class="batch-row">
               <label>시작 화 <input id="batchStart" type="number" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
               <label>끝 화 <input id="batchEnd" type="number" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
-              <button id="batchRunBtn" type="button" class="btn-primary">전체 번역 시작</button>
+              <button id="batchRunBtn" type="button" class="btn-primary">이어서 번역</button>
               <button id="batchStopBtn" type="button" class="btn-danger" disabled>중단</button>
             </div>
             <div class="batch-row" style="margin-bottom:0;">
@@ -545,8 +546,12 @@
           </div>
         </div>
 
-        <div class="progress-wrap" id="progressWrap">
-          <div class="progress-fill" id="progressFill"></div>
+        <div id="progressRow" style="display:none; align-items:center; gap:8px; margin-top:10px;">
+          <div class="progress-wrap" id="progressWrap" style="display:block; margin-top:0; flex:1; height:10px;">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+          <span id="progressPct" style="font-size:12px; font-weight:700; min-width:38px; text-align:right; color:var(--accent);">0%</span>
+          <button id="cancelTransBtn" type="button" class="btn-danger" style="padding:4px 10px; font-size:12px;">중단</button>
         </div>
         <div class="status-bar">
           <span id="statusText">준비됨</span>
@@ -577,9 +582,9 @@
         <button id="nextEpBtn" type="button" disabled>다음 화</button>
       </div>
       <div class="bottom-group">
-        <button id="toggleOrigBtn" type="button">원문 보기</button>
-        <button id="retranslateBtn" type="button" disabled>재번역</button>
-        <button id="downloadBtn" type="button" disabled>TXT 저장</button>
+        <button id="toggleOrigBtn" type="button">원문 대조</button>
+        <button id="retranslateBtn" type="button" disabled>다시 번역</button>
+        <button id="downloadBtn" type="button" disabled>저장</button>
       </div>
     </footer>
   </div>
@@ -620,9 +625,20 @@
                 <input id="geminiModel" type="text" placeholder="gemini-4-hydrogen" />
               </div>
               <div class="field">
-                <label>온도 (Gemini 3.5+/4에서는 무시됨)</label>
-                <input id="temperature" type="number" step="0.1" min="0" max="2" />
+                <label>추론 레벨 (Thinking Level)</label>
+                <select id="thinkingLevel">
+                  <option value="">기본값 (모델 자동)</option>
+                  <option value="minimal">minimal (빠름 · 3.5/3.6용)</option>
+                  <option value="low">low (빠름 · 토큰 절약)</option>
+                  <option value="medium">medium (균형)</option>
+                  <option value="high">high (깊은 문맥 이해)</option>
+                  <option value="xhigh">xhigh (최대 · 4 Hydrogen/Neon)</option>
+                </select>
               </div>
+            </div>
+            <div class="field">
+              <label>온도 (Gemini 3.5+/4에서는 무시됨 · 구형/타 API용)</label>
+              <input id="temperature" type="number" step="0.1" min="0" max="2" style="max-width:140px;" />
             </div>
             <div class="field">
               <label>무료 API 모델 (Google AI Studio 무료 티어)</label>
@@ -815,6 +831,24 @@
     </div>
   </div>
 
+  <!-- 전체 번역 확인 팝업 -->
+  <div class="modal-backdrop" id="askBatchModal">
+    <div class="modal-sheet" style="max-width:440px;">
+      <div class="modal-header">
+        <span class="modal-title">전체 회차 번역</span>
+      </div>
+      <div class="modal-body" style="padding-bottom:18px;">
+        <p style="margin:0 0 16px; line-height:1.6; font-size:15px;">
+          이 작품의 <strong>1화부터 마지막 화까지 전체 번역</strong>을 진행할까요?
+        </p>
+        <div style="display:flex; gap:8px; justify-content:flex-end;">
+          <button type="button" id="askOnlyOneBtn">1화만 볼래요</button>
+          <button type="button" id="askAllBtn" class="btn-primary">네</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -997,6 +1031,7 @@
       openaiModel: "gpt-6-luna",
       anthropicKey: "",
       anthropicModel: "claude-haiku-5-5",
+      thinkingLevel: "",
       temperature: 0.7,
       chunkChars: 3000,
       systemPrompt: DEFAULT_PROMPT,
@@ -1056,16 +1091,36 @@
       document.getElementById("statusText").textContent = msg;
     }
 
-    function setProgress(ratio) {
-      const wrap = document.getElementById("progressWrap");
+    let currentAbort = null;
+    let transStartAt = 0;
+
+    function setProgress(ratio, pctOverride = null) {
+      const row = document.getElementById("progressRow");
       const fill = document.getElementById("progressFill");
+      const pctEl = document.getElementById("progressPct");
       if (ratio === null) {
-        wrap.style.display = "none";
+        row.style.display = "none";
         fill.style.width = "0%";
+        if (pctEl) pctEl.textContent = "0%";
+        transStartAt = 0;
       } else {
-        wrap.style.display = "block";
-        fill.style.width = `${Math.max(0, Math.min(100, ratio * 100))}%`;
+        if (!transStartAt) transStartAt = Date.now();
+        const pct = pctOverride !== null ? pctOverride : Math.round(Math.max(0, Math.min(100, ratio * 100)));
+        row.style.display = "flex";
+        fill.style.width = `${pct}%`;
+        if (pctEl) pctEl.textContent = `${pct}%`;
       }
+    }
+
+    function mapThinkingLevel(model, requested) {
+      if (!requested) return "";
+      const m = (model || "").toLowerCase();
+      const supportsXHigh = m.includes("gemini-4-hydrogen") || m.includes("gemini-4-neon");
+      const supportsMinimal = /gemini-3\.(5|6|1)-flash-lite/.test(m) || m.includes("gemini-3.6-flash");
+      let lvl = requested.toLowerCase();
+      if (lvl === "xhigh" && !supportsXHigh) lvl = "high";
+      if (lvl === "minimal" && !supportsMinimal) lvl = "low";
+      return lvl;
     }
 
     function applyTheme() {
@@ -1159,14 +1214,25 @@
             const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.geminiModel || "gemini-4-hydrogen")}:generateContent?key=${encodeURIComponent(k)}`;
             const res = await fetch(url, {
               method: "POST",
+              signal: currentAbort ? currentAbort.signal : undefined,
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 systemInstruction: { parts: [{ text: systemText }] },
                 contents: [{ role: "user", parts: [{ text: userText }] }],
+                safetySettings: [
+                  { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
+                  { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_NONE" },
+                  { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_NONE" },
+                  { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_NONE" }
+                ],
                 ...((() => {
                   const m = (cfg.geminiModel || "").toLowerCase();
                   const ignoresTemp = m.startsWith("gemini-4") || /gemini-3\.(5|6|7|8)/.test(m);
-                  return ignoresTemp ? {} : { generationConfig: { temperature: Number(cfg.temperature) || 0.7 } };
+                  const gc = {};
+                  if (!ignoresTemp) gc.temperature = Number(cfg.temperature) || 0.7;
+                  const tl = mapThinkingLevel(m, cfg.thinkingLevel);
+                  if (tl) gc.thinkingConfig = { thinkingLevel: tl };
+                  return Object.keys(gc).length ? { generationConfig: gc } : {};
                 })())
               })
             });
@@ -1175,8 +1241,14 @@
               if (res.status === 429) recordApiCall("gemini", cfg.geminiModel || "gemini-4-hydrogen", systemText + userText, "", true);
               throw new Error(data?.error?.message || `Gemini HTTP ${res.status}`);
             }
-            const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
-            if (!text) throw new Error("빈 응답이 반환되었습니다.");
+            const cand = data?.candidates?.[0];
+            const text = cand?.content?.parts?.filter(p => !p.thought).map(p => p.text || "").join("") || "";
+            if (!text) {
+              const block = data?.promptFeedback?.blockReason;
+              const finish = cand?.finishReason;
+              const detail = block ? `입력 차단(${block})` : (finish ? `종료 사유(${finish})` : "응답 텍스트 없음");
+              throw new Error(`빈 응답: ${detail}`);
+            }
             recordApiCall("gemini", cfg.geminiModel || "gemini-4-hydrogen", systemText + userText, text, false);
             keyIndex = (keyIndex + i + 1) % keys.length;
             return text;
@@ -1192,6 +1264,7 @@
         const base = (cfg.openaiBaseUrl || "https://api.openai.com/v1").replace(/\/+$/, "");
         const res = await fetch(`${base}/chat/completions`, {
           method: "POST",
+          signal: currentAbort ? currentAbort.signal : undefined,
           headers: {
             "Content-Type": "application/json",
             "Authorization": `Bearer ${cfg.openaiKey}`
@@ -1220,6 +1293,7 @@
         if (!cfg.anthropicKey) throw new Error("설정에서 Claude API 키를 입력해 주세요.");
         const res = await fetch("https://api.anthropic.com/v1/messages", {
           method: "POST",
+          signal: currentAbort ? currentAbort.signal : undefined,
           headers: {
             "Content-Type": "application/json",
             "x-api-key": cfg.anthropicKey,
@@ -1287,9 +1361,14 @@
       const result = lines.slice();
 
       setProgress(0.05);
+      let doneLines = 0;
+      const totalLines = indexed.length;
+      if (!currentAbort) currentAbort = new AbortController();
       for (let c = 0; c < chunks.length; c++) {
+        if (currentAbort.signal.aborted) throw new Error("번역을 중단했습니다.");
         const chunk = chunks[c];
-        setStatus(`번역 중... (${c + 1} / ${chunks.length} 묶음)`);
+        const elapsed = transStartAt ? Math.floor((Date.now() - transStartAt) / 1000) : 0;
+        setStatus(`번역 중 · ${c + 1}/${chunks.length}묶음 (${doneLines}/${totalLines}문단 · ${elapsed}초 경과)`);
         const prompt = chunk.map(x => `[${x.id}] ${x.text}`).join("\n");
         const out = await callAI(sys, prompt);
         const parsed = parseTaggedOutput(out, chunk.map(x => x.id));
@@ -1297,7 +1376,8 @@
           const val = (parsed[idx] || "").trim();
           result[item.id] = applyReplace(val || item.text);
         });
-        setProgress((c + 1) / chunks.length);
+        doneLines += chunk.length;
+        setProgress(doneLines / totalLines);
       }
       setProgress(null);
       return result;
@@ -1526,6 +1606,9 @@
       if (isWorkMainUrl(url)) {
         try {
           await loadWorkToc(url);
+          if (!batchState.running && batchState.episodes.length > 0) {
+            document.getElementById("batchRunBtn").click();
+          }
         } catch (err) {
           setProgress(null);
           setStatus(`오류: ${err.message}`);
@@ -1534,17 +1617,58 @@
         return;
       }
 
+      if (!forceRetranslate && !targetUrl) {
+        const workMatch = url.match(/^(https?:\/\/kakuyomu\.jp\/works\/\d+)/i);
+        if (workMatch) {
+          const choice = await askWholeOrSingle();
+          if (choice === "all") {
+            try {
+              await loadWorkToc(workMatch[1]);
+              document.getElementById("batchRunBtn").click();
+            } catch (err) {
+              setProgress(null);
+              setStatus(`오류: ${err.message}`);
+              toast(err.message);
+            }
+            return;
+          }
+        }
+      }
+
+      currentAbort = new AbortController();
       try {
         setStatus("본문 불러오는 중...");
-        setProgress(0.08);
+        setProgress(0.05);
         const item = await translateSingleEpisodeObj(url, {}, forceRetranslate);
         renderEpisode(item);
         setStatus("번역 완료");
       } catch (err) {
         setProgress(null);
-        setStatus(`오류: ${err.message}`);
-        toast(err.message);
+        const msg = err.name === "AbortError" ? "번역을 중단했습니다." : `오류: ${err.message}`;
+        setStatus(msg);
+        toast(msg);
+      } finally {
+        currentAbort = null;
       }
+    }
+
+    function askWholeOrSingle() {
+      return new Promise(resolve => {
+        const modal = document.getElementById("askBatchModal");
+        const yesBtn = document.getElementById("askAllBtn");
+        const noBtn = document.getElementById("askOnlyOneBtn");
+        const cleanup = (val) => {
+          modal.classList.remove("open");
+          yesBtn.removeEventListener("click", onYes);
+          noBtn.removeEventListener("click", onNo);
+          resolve(val);
+        };
+        const onYes = () => cleanup("all");
+        const onNo = () => cleanup("one");
+        yesBtn.addEventListener("click", onYes);
+        noBtn.addEventListener("click", onNo);
+        modal.classList.add("open");
+      });
     }
 
     async function handleTranslateText() {
@@ -1585,6 +1709,23 @@
     });
 
     document.getElementById("translateUrlBtn").addEventListener("click", () => handleTranslateUrl());
+    document.getElementById("translateAllBtn").addEventListener("click", async () => {
+      const raw = (document.getElementById("urlInput").value || currentEpisode?.url || "").trim();
+      if (!raw) return toast("소설 페이지나 회차 주소를 먼저 입력해 주세요.");
+      if (!isNative) return toast("카쿠요무 전체 번역은 iPad 앱(.ipa)에서 동작합니다.");
+      const m = raw.match(/^(https?:\/\/kakuyomu\.jp\/works\/\d+)/i);
+      if (!m) return toast("카쿠요무 작품 주소(/works/숫자)가 아닙니다.");
+      try {
+        await loadWorkToc(m[1]);
+        if (!batchState.running && batchState.episodes.length > 0) {
+          document.getElementById("batchRunBtn").click();
+        }
+      } catch (err) {
+        setProgress(null);
+        setStatus(`오류: ${err.message}`);
+        toast(err.message);
+      }
+    });
     document.getElementById("translateTextBtn").addEventListener("click", handleTranslateText);
     document.getElementById("prevEpBtn").addEventListener("click", () => currentEpisode?.prevUrl && handleTranslateUrl(currentEpisode.prevUrl));
     document.getElementById("nextEpBtn").addEventListener("click", () => currentEpisode?.nextUrl && handleTranslateUrl(currentEpisode.nextUrl));
@@ -1595,7 +1736,7 @@
     });
     document.getElementById("toggleOrigBtn").addEventListener("click", () => {
       const on = document.body.classList.toggle("show-orig");
-      document.getElementById("toggleOrigBtn").textContent = on ? "원문 숨기기" : "원문 보기";
+      document.getElementById("toggleOrigBtn").textContent = on ? "원문 닫기" : "원문 대조";
     });
     document.getElementById("downloadBtn").addEventListener("click", () => {
       if (!currentEpisode) return;
@@ -1642,6 +1783,7 @@
       document.getElementById("openaiModel").value = cfg.openaiModel;
       document.getElementById("anthropicKey").value = cfg.anthropicKey;
       document.getElementById("anthropicModel").value = cfg.anthropicModel;
+      document.getElementById("thinkingLevel").value = cfg.thinkingLevel || "";
       document.getElementById("temperature").value = cfg.temperature;
       document.getElementById("chunkChars").value = cfg.chunkChars;
       document.getElementById("systemPrompt").value = cfg.systemPrompt;
@@ -1691,6 +1833,7 @@
         openaiModel: document.getElementById("openaiModel").value.trim() || "gpt-6-luna",
         anthropicKey: document.getElementById("anthropicKey").value.trim(),
         anthropicModel: document.getElementById("anthropicModel").value.trim() || "claude-haiku-5-5",
+        thinkingLevel: document.getElementById("thinkingLevel").value,
         temperature: Number(document.getElementById("temperature").value) || 0.7,
         chunkChars: Number(document.getElementById("chunkChars").value) || 3000,
         systemPrompt: document.getElementById("systemPrompt").value,
@@ -1829,6 +1972,7 @@
         toast(err.message);
       } finally {
         batchState.running = false;
+        currentAbort = null;
         setProgress(null);
         document.getElementById("batchRunBtn").disabled = false;
         document.getElementById("batchStopBtn").disabled = true;
@@ -1839,9 +1983,16 @@
       }
     });
 
+    document.getElementById("cancelTransBtn").addEventListener("click", () => {
+      batchState.stopRequested = true;
+      if (currentAbort) currentAbort.abort();
+      toast("번역을 중단했습니다.");
+    });
+
     document.getElementById("batchStopBtn").addEventListener("click", () => {
       batchState.stopRequested = true;
-      toast("현재 화가 끝나면 중단합니다.");
+      if (currentAbort) currentAbort.abort();
+      toast("번역을 즉시 중단합니다.");
     });
 
     document.getElementById("exportTxtBtn").addEventListener("click", () => {
