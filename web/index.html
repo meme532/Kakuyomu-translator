@@ -995,9 +995,12 @@
       const rpm = (b.rpmLog || []).filter(ts => now - ts < 60000).length;
       const lim = getModelLimit(getActiveModelKey());
       const warn = b.err429 > 0 ? " · 429!" : "";
+      const gKeyCnt = cfg.provider === "gemini" ? Math.max(1, (cfg.geminiKeys || "").split("\n").map(k => k.trim()).filter(Boolean).length) : 1;
+      const keyTag = gKeyCnt > 1 ? ` · 키${gKeyCnt}` : "";
       if (lim.rpd > 0) {
-        const rem = Math.max(0, lim.rpd - b.rpd);
-        el.textContent = `남음 ${rem}/${lim.rpd}회 · ${rpm}/분${warn}`;
+        const totalCap = lim.rpd * gKeyCnt;
+        const rem = Math.max(0, totalCap - b.rpd);
+        el.textContent = `남음 ${rem}/${totalCap}회 · ${rpm}/분${keyTag}${warn}`;
       } else {
         el.textContent = `오늘 ${b.rpd}회 · ${rpm}/분${warn}`;
       }
@@ -1701,6 +1704,7 @@
               if (!retryClean) dropIfTruncated();
             } catch (remErr) {
               if (remErr.name === "AbortError" || currentAbort.signal.aborted) throw remErr;
+              setStatus(`이어받기 실패(${remErr.message}) — 지금까지 저장된 내용 보존`);
               break;
             }
           }
@@ -1913,13 +1917,17 @@
         const num = idx + 1;
         const done = findSavedEpisode(ep.url);
         const isRunning = batchState.running && currentRunningUrl === ep.url;
+        const origCnt = done && Array.isArray(done.parasOrig) ? done.parasOrig.filter(t => (t || "").trim()).length : 0;
+        const koCnt = done && Array.isArray(done.parasKo) ? done.parasKo.filter((t, i) => (done.parasOrig?.[i] || "").trim() && (t || "").trim()).length : 0;
+        const isPartial = done && origCnt > 0 && koCnt < origCnt;
         const isBlocked = done && Array.isArray(done.parasKo) && done.parasKo.some(t => String(t).includes("[API 차단"));
-        const isActive = currentEpisode && currentEpisode.url === ep.url;
+        const isActive = currentEpisode && isSameEpisodeUrl(currentEpisode.url, ep.url);
 
         let cls = "ep-chip";
         let stateLabel = "대기";
         if (isRunning) { cls += " running"; stateLabel = "진행 중"; }
         else if (isBlocked) { cls += " blocked"; stateLabel = "일부 차단"; }
+        else if (isPartial) { cls += " blocked"; stateLabel = `부분 ${koCnt}/${origCnt}`; }
         else if (done) { cls += " done"; stateLabel = "완료"; }
         if (isActive) cls += " active";
 
@@ -2100,7 +2108,13 @@
         const item = await translateSingleEpisodeObj(url, {}, forceRetranslate, true);
         setProgress(null);
         renderEpisode(item);
-        setStatus("번역 완료");
+        const oCnt = Array.isArray(item.parasOrig) ? item.parasOrig.filter(t => (t || "").trim()).length : 0;
+        const kCnt = Array.isArray(item.parasKo) ? item.parasKo.filter((t, i) => (item.parasOrig?.[i] || "").trim() && (t || "").trim()).length : 0;
+        if (oCnt > 0 && kCnt < oCnt) {
+          setStatus(`부분 완료 (${kCnt}/${oCnt}문단 · 남은 부분은 '다시 번역' 또는 다른 모델로 재시도)`);
+        } else {
+          setStatus("번역 완료");
+        }
       } catch (err) {
         setProgress(null);
         const msg = err.name === "AbortError" ? "번역을 중단했습니다." : `오류: ${err.message}`;
