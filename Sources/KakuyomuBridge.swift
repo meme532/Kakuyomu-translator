@@ -33,6 +33,13 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
                 self.resolve(reqId: reqId, ok: true, payload: ["loggedIn": false])
             }
 
+        case "setKeepAwake":
+            let enabled = (body["enabled"] as? Bool) ?? false
+            DispatchQueue.main.async {
+                UIApplication.shared.isIdleTimerDisabled = enabled
+                self.resolve(reqId: reqId, ok: true, payload: ["enabled": enabled])
+            }
+
         case "openExternal":
             guard let rawUrl = body["url"] as? String, let url = URL(string: rawUrl) else {
                 resolve(reqId: reqId, ok: false, payload: ["message": "올바른 URL이 아닙니다."])
