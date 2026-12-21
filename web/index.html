@@ -473,6 +473,44 @@
       color: var(--danger);
       border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
     }
+    .title-opt-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      margin-bottom: 10px;
+      background: var(--bg);
+    }
+    .title-opt-card.rec {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 6%, var(--bg));
+    }
+    .title-opt-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 5px;
+    }
+    .title-opt-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+      color: var(--accent);
+    }
+    .title-opt-main {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .title-opt-reason {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin-bottom: 8px;
+    }
     .ep-chip.active {
       outline: 2px solid var(--accent);
       outline-offset: 1px;
@@ -558,8 +596,11 @@
             에피소드 주소(1화) 또는 <strong>소설 메인 주소(/works/...)</strong>를 넣으면 1화~마지막 화 일괄 번역도 가능합니다.
           </div>
           <div class="batch-panel" id="batchPanel">
-            <div class="batch-row" style="justify-content:space-between;">
-              <strong id="batchWorkTitle">소설 목차</strong>
+            <div class="batch-row" style="justify-content:space-between; gap:8px;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
+                <strong id="batchWorkTitle">소설 목차</strong>
+                <button type="button" id="openTitleCompareBtn" style="padding:3px 9px; font-size:12px; border-radius:999px;">제목 비교·확정</button>
+              </div>
               <span id="batchCountInfo" style="color:var(--text-muted); font-size:12px;"></span>
             </div>
             <div class="batch-row">
@@ -894,6 +935,34 @@
         <div style="display:flex; gap:8px; justify-content:flex-end;">
           <button type="button" id="askOnlyOneBtn">1화만 볼래요</button>
           <button type="button" id="askAllBtn" class="btn-primary">네</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 작품 제목 비교 · 확정 모달 -->
+  <div class="modal-backdrop" id="titleCompareModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <span class="modal-title">작품 제목 비교 · 확정</span>
+        <button type="button" id="closeTitleCompareBtn">닫기</button>
+      </div>
+      <div class="modal-body">
+        <div class="hint" style="margin-top:0; margin-bottom:10px;">
+          원문 제목: <strong id="tcOrigTitle">-</strong><br />
+          현재 확정 제목: <strong id="tcCurrentTitle">-</strong>
+        </div>
+        <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+          <button type="button" id="tcGenerateBtn" class="btn-primary">AI 후보 3안 생성 · 추천 받기</button>
+        </div>
+        <div id="tcStatus" class="hint" style="margin:0 0 10px;"></div>
+        <div id="tcResults"></div>
+        <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+          <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:6px;">원하는 제목을 직접 입력해 고정</label>
+          <div style="display:flex; gap:8px;">
+            <input id="tcCustomInput" type="text" placeholder="확정할 한국어 작품 제목 입력" style="flex:1;" />
+            <button type="button" id="tcCustomSaveBtn" class="btn-primary">직접 확정</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1542,6 +1611,46 @@
       try { return JSON.parse(localStorage.getItem(STORAGE_WORK_TITLES)) || {}; }
       catch { return {}; }
     }
+    function normTitle(s) {
+      return String(s || "").replace(/[\s\u3000]+/g, "").trim();
+    }
+    function getLockedWorkTitle(url, origWorkTitle) {
+      const wk = getWorkKey(url, origWorkTitle);
+      return (wk && workTitleCache[wk]) || (origWorkTitle && workTitleCache[origWorkTitle]) || "";
+    }
+    function applyLockedWorkTitle(url, origWorkTitle, chosenKo) {
+      const ko = String(chosenKo || "").trim();
+      if (!ko) return;
+      const wk = getWorkKey(url, origWorkTitle);
+      if (wk) workTitleCache[wk] = ko;
+      if (origWorkTitle) workTitleCache[origWorkTitle] = ko;
+      saveWorkTitles();
+      const origNorm = normTitle(origWorkTitle);
+      const syncEp = (item) => {
+        if (!item) return;
+        const itemWk = getWorkKey(item.url, item.workTitle);
+        const sameWork = (wk && itemWk && wk === itemWk) || (origNorm && normTitle(item.workTitle) === origNorm);
+        if (!sameWork) return;
+        item.workTitleKo = ko;
+        if (origNorm && normTitle(item.titleOrig) === origNorm) {
+          item.titleKo = ko;
+        }
+      };
+      cache.forEach(syncEp);
+      saveCache();
+      batchState.results.forEach(syncEp);
+      const bwtEl = document.getElementById("batchWorkTitle");
+      if (bwtEl && origNorm && normTitle(batchState.workTitle) === origNorm) {
+        bwtEl.textContent = ko;
+      }
+      if (currentEpisode) {
+        const curWk = getWorkKey(currentEpisode.url, currentEpisode.workTitle);
+        if ((wk && curWk === wk) || (origNorm && normTitle(currentEpisode.workTitle) === origNorm)) {
+          syncEp(currentEpisode);
+          renderEpisode(currentEpisode);
+        }
+      }
+    }
     function getWorkKey(url, fallbackTitle = "") {
       const m = String(url || "").match(/\/works\/(\d+)/i);
       if (m) return `work:${m[1]}`;
@@ -1744,7 +1853,8 @@
       const box = document.getElementById("readerContent");
 
       const metaParts = [];
-      const wLabel = ep.workTitleKo || workTitleCache[ep.workTitle] || ep.workTitle || "";
+      const lockedW = getLockedWorkTitle(ep.url, ep.workTitle);
+      const wLabel = lockedW || ep.workTitleKo || ep.workTitle || "";
       if (wLabel) metaParts.push(wLabel);
       if (ep.chapterIndex && ep.episodeIndex) {
         metaParts.push(`${ep.chapterIndex}장 ${ep.episodeIndex}화`);
@@ -1769,7 +1879,10 @@
       }
 
       if (ep.titleKo || ep.titleOrig) {
-        title.textContent = ep.titleKo || ep.titleOrig;
+        const epTitleDisplay = (ep.workTitle && ep.titleOrig && normTitle(ep.workTitle) === normTitle(ep.titleOrig) && lockedW)
+          ? lockedW
+          : (ep.titleKo || ep.titleOrig);
+        title.textContent = epTitleDisplay;
         title.style.display = "block";
       } else {
         title.style.display = "none";
@@ -1849,13 +1962,18 @@
       const chTitle = metaOverride.chapterTitle || ep.chapterTitle || "";
       const isFirst = Boolean(metaOverride.isFirstInChapter || (chTitle && !ep.prevUrl));
 
+      const epTitleOrig = (ep.title || "").trim();
+      const epTitleSameAsWork = Boolean(origWorkTitle && epTitleOrig && normTitle(epTitleOrig) === normTitle(origWorkTitle));
       const headLines = [];
       let workIdx = -1;
       if (needWorkTitleTrans) { workIdx = headLines.length; headLines.push(origWorkTitle); }
       let chapIdx = -1;
       if (isFirst && chTitle) { chapIdx = headLines.length; headLines.push(chTitle); }
-      const titleIdx = headLines.length;
-      headLines.push(ep.title || "");
+      let titleIdx = -1;
+      if (epTitleOrig && !epTitleSameAsWork) {
+        titleIdx = headLines.length;
+        headLines.push(epTitleOrig);
+      }
 
       const allLines = [...headLines, ...(ep.paragraphs || [])];
       const existingOut = (hasPartial && !forceRetranslate)
@@ -1869,17 +1987,21 @@
           if (origWorkTitle) workTitleCache[origWorkTitle] = cleanKo;
           saveWorkTitles();
         }
+        const finalWorkTitleKo = (workKey && workTitleCache[workKey]) || workTitleCache[origWorkTitle] || cachedWt || origWorkTitle;
+        const finalTitleKo = titleIdx >= 0
+          ? (arr[titleIdx] || epTitleOrig)
+          : (epTitleSameAsWork ? finalWorkTitleKo : epTitleOrig);
         return {
           url: ep.url || url,
           workTitle: origWorkTitle,
-          workTitleKo: (workKey && workTitleCache[workKey]) || workTitleCache[origWorkTitle] || cachedWt || origWorkTitle,
+          workTitleKo: finalWorkTitleKo,
           chapterTitle: chTitle,
           chapterTitleKo: chapIdx >= 0 ? (arr[chapIdx] || chTitle) : "",
           chapterIndex: metaOverride.chapterIndex || 0,
           episodeIndex: metaOverride.episodeIndex || 0,
           isFirstInChapter: isFirst,
-          titleOrig: ep.title || "",
-          titleKo: arr[titleIdx] || ep.title || "",
+          titleOrig: epTitleOrig,
+          titleKo: finalTitleKo,
           parasOrig: ep.paragraphs || [],
           parasKo: arr.slice(headLines.length),
           prevUrl: ep.prevUrl || "",
@@ -2596,6 +2718,105 @@
     applyTheme();
     updateQuotaPill();
     refreshLoginStatus();
-  </script>
+  
+    /* 작품 제목 비교 · 확정 모달 */
+    let tcContext = { url: "", origTitle: "" };
+    function openTitleCompareModal() {
+      const orig = (batchState.workTitle || currentEpisode?.workTitle || "").trim();
+      const url = currentEpisode?.url || (batchState.episodes[0]?.url) || document.getElementById("urlInput").value.trim();
+      if (!orig) return toast("먼저 소설 주소나 회차를 불러와 주세요.");
+      tcContext = { url, origTitle: orig };
+      const curKo = getLockedWorkTitle(url, orig) || "(미확정)";
+      document.getElementById("tcOrigTitle").textContent = orig;
+      document.getElementById("tcCurrentTitle").textContent = curKo;
+      document.getElementById("tcCustomInput").value = curKo === "(미확정)" ? "" : curKo;
+      document.getElementById("tcStatus").textContent = "아래 버튼을 누르면 AI가 스타일별 제목 후보 3개와 선정 이유·추천 1위를 비교해 줍니다.";
+      document.getElementById("tcResults").innerHTML = "";
+      document.getElementById("titleCompareModal").classList.add("open");
+    }
+    document.getElementById("openTitleCompareBtn").addEventListener("click", openTitleCompareModal);
+    document.getElementById("closeTitleCompareBtn").addEventListener("click", () => {
+      document.getElementById("titleCompareModal").classList.remove("open");
+    });
+    document.getElementById("tcCustomSaveBtn").addEventListener("click", () => {
+      const val = document.getElementById("tcCustomInput").value.trim();
+      if (!val) return toast("확정할 제목을 입력해 주세요.");
+      applyLockedWorkTitle(tcContext.url, tcContext.origTitle, val);
+      document.getElementById("tcCurrentTitle").textContent = val;
+      toast("작품 제목을 확정해 모든 회차에 고정했습니다.");
+      document.getElementById("titleCompareModal").classList.remove("open");
+    });
+    document.getElementById("tcGenerateBtn").addEventListener("click", async () => {
+      if (!tcContext.origTitle) return;
+      const btn = document.getElementById("tcGenerateBtn");
+      const st = document.getElementById("tcStatus");
+      const box = document.getElementById("tcResults");
+      btn.disabled = true;
+      st.textContent = "AI가 제목 후보 3개와 추천 이유를 분석하는 중...";
+      box.innerHTML = "";
+      try {
+        const sys = "당신은 일본 웹소설 한국어 정발 편집자입니다. 반드시 JSON 객체만 출력하세요. 마크다운 코드펜스나 부가 설명은 넣지 마세요.";
+        const user = [
+          `원문 작품 제목: ${tcContext.origTitle}`,
+          `아래 JSON 형식으로 서로 다른 스타일(직역형 / 자연스러운 한국 웹소설형 / 임팩트·뉘앙스형)의 한국어 제목 3개와 각 번역 이유, 그리고 가장 추천하는 1개 번호와 추천 이유를 답하세요:`,
+          `{"candidates":[{"style":"직역형","title":"...","reason":"..."},{"style":"웹소설형","title":"...","reason":"..."},{"style":"임팩트형","title":"...","reason":"..."}],"recommendedIndex":1,"recommendationReason":"..."}`
+        ].join("\n");
+        const res = await callAI(sys, user);
+        const raw = String(res.text || "").trim();
+        const jsonStr = raw.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+        const m = jsonStr.match(/\{[\s\S]*\}/);
+        if (!m) throw new Error("JSON 응답을 해석하지 못했습니다.");
+        const data = JSON.parse(m[0]);
+        const list = Array.isArray(data.candidates) ? data.candidates.slice(0, 3) : [];
+        if (!list.length) throw new Error("후보 제목이 비어 있습니다.");
+        const recIdx = Number.isInteger(data.recommendedIndex) ? data.recommendedIndex : 0;
+        st.textContent = data.recommendationReason ? `AI 추천 이유: ${data.recommendationReason}` : "마음에 드는 제목을 골라 확정하세요.";
+        box.innerHTML = "";
+        list.forEach((c, idx) => {
+          const isRec = idx === recIdx;
+          const card = document.createElement("div");
+          card.className = "title-opt-card" + (isRec ? " rec" : "");
+          const head = document.createElement("div");
+          head.className = "title-opt-head";
+          const stBadge = document.createElement("span");
+          stBadge.className = "title-opt-badge";
+          stBadge.textContent = c.style || `후보 ${idx + 1}`;
+          head.appendChild(stBadge);
+          if (isRec) {
+            const recBadge = document.createElement("span");
+            recBadge.className = "title-opt-badge";
+            recBadge.textContent = "AI 추천 1위";
+            head.appendChild(recBadge);
+          }
+          const main = document.createElement("div");
+          main.className = "title-opt-main";
+          main.textContent = c.title || "";
+          const reason = document.createElement("div");
+          reason.className = "title-opt-reason";
+          reason.textContent = c.reason || "";
+          const pick = document.createElement("button");
+          pick.type = "button";
+          pick.className = isRec ? "btn-primary" : "";
+          pick.textContent = "이 제목으로 확정";
+          pick.addEventListener("click", () => {
+            applyLockedWorkTitle(tcContext.url, tcContext.origTitle, c.title);
+            document.getElementById("tcCurrentTitle").textContent = c.title;
+            document.getElementById("tcCustomInput").value = c.title;
+            toast("작품 제목을 확정해 모든 회차에 고정했습니다.");
+            document.getElementById("titleCompareModal").classList.remove("open");
+          });
+          card.appendChild(head);
+          card.appendChild(main);
+          card.appendChild(reason);
+          card.appendChild(pick);
+          box.appendChild(card);
+        });
+      } catch (err) {
+        st.textContent = `생성 실패: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+</script>
 </body>
 </html>
