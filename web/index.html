@@ -1538,6 +1538,36 @@
       const t = String(fallbackTitle || "").trim();
       return t ? `title:${t}` : "";
     }
+    function normalizeEpUrl(url) {
+      const s = String(url || "").trim();
+      if (!s) return "";
+      const full = s.match(/\/works\/(\d+)\/episodes\/(\d+)/i);
+      if (full) return `https://kakuyomu.jp/works/${full[1]}/episodes/${full[2]}`;
+      const epOnly = s.match(/\/episodes\/(\d+)/i);
+      if (epOnly) return `ep:${epOnly[1]}`;
+      try {
+        const u = new URL(s, "https://kakuyomu.jp");
+        u.hash = "";
+        u.search = "";
+        return u.toString().replace(/\/+$/, "");
+      } catch {
+        return s.split("#")[0].split("?")[0].replace(/\/+$/, "");
+      }
+    }
+    function isSameEpisodeUrl(a, b) {
+      const na = normalizeEpUrl(a);
+      const nb = normalizeEpUrl(b);
+      if (!na || !nb) return false;
+      if (na === nb) return true;
+      const ea = String(a || "").match(/\/episodes\/(\d+)/i);
+      const eb = String(b || "").match(/\/episodes\/(\d+)/i);
+      return Boolean(ea && eb && ea[1] === eb[1]);
+    }
+    function findSavedEpisode(url) {
+      return batchState.results.find(x => isSameEpisodeUrl(x.url, url))
+        || cache.find(x => isSameEpisodeUrl(x.url, url))
+        || null;
+    }
     let workTitleCache = loadWorkTitles();
     function saveWorkTitles() {
       try { localStorage.setItem(STORAGE_WORK_TITLES, JSON.stringify(workTitleCache)); } catch {}
@@ -1723,12 +1753,17 @@
     }
 
     function saveToCache(ep) {
-      const key = ep.url || `text:${(ep.parasOrig[0] || "").slice(0, 30)}`;
-      cache = cache.filter(x => x.key !== key);
+      const normUrl = ep.url ? normalizeEpUrl(ep.url) : "";
+      const key = normUrl || `text:${((ep.parasOrig && ep.parasOrig[0]) || "").slice(0, 30)}`;
+      cache = cache.filter(x => {
+        if (normUrl && x.url && isSameEpisodeUrl(x.url, normUrl)) return false;
+        return x.key !== key;
+      });
       cache.unshift({
         key,
         savedAt: new Date().toLocaleString("ko-KR"),
-        ...ep
+        ...ep,
+        url: normUrl || ep.url || ""
       });
       saveCache();
     }
@@ -1740,7 +1775,7 @@
     }
 
     async function translateSingleEpisodeObj(url, metaOverride = {}, forceRetranslate = false, allowPartialResume = false) {
-      const hit = batchState.results.find(x => x.url === url) || cache.find(x => x.url === url);
+      const hit = findSavedEpisode(url);
       const hasPartial = hit && Array.isArray(hit.parasKo) && hit.parasKo.some((t, i) => (hit.parasOrig?.[i] || "").trim() && !t);
       if (!forceRetranslate && hit && (!allowPartialResume || !hasPartial)) {
         return {
@@ -1829,7 +1864,7 @@
       }
       grid.innerHTML = batchState.episodes.map((ep, idx) => {
         const num = idx + 1;
-        const done = batchState.results.find(x => x.url === ep.url) || cache.find(x => x.url === ep.url);
+        const done = findSavedEpisode(ep.url);
         const isRunning = batchState.running && currentRunningUrl === ep.url;
         const isBlocked = done && Array.isArray(done.parasKo) && done.parasKo.some(t => String(t).includes("[API 차단"));
         const isActive = currentEpisode && currentEpisode.url === ep.url;
@@ -1849,7 +1884,7 @@
           const idx = parseInt(btn.dataset.epIdx, 10);
           const ep = batchState.episodes[idx];
           if (!ep) return;
-          const hit = batchState.results.find(x => x.url === ep.url) || cache.find(x => x.url === ep.url);
+          const hit = findSavedEpisode(ep.url);
           if (hit) {
             renderEpisode({
               ...hit,
@@ -2102,12 +2137,22 @@
     });
     document.getElementById("translateTextBtn").addEventListener("click", handleTranslateText);
     function openCachedOrTranslate(url, metaOverride = {}) {
-      const hit = batchState.results.find(x => x.url === url) || cache.find(x => x.url === url);
+      const hit = findSavedEpisode(url);
       if (hit) {
+        const total = Array.isArray(hit.parasOrig) ? hit.parasOrig.filter(t => (t || "").trim()).length : 0;
+        const done = Array.isArray(hit.parasKo) ? hit.parasKo.filter((t, i) => (hit.parasOrig?.[i] || "").trim() && (t || "").trim()).length : 0;
         renderEpisode({ ...hit, ...metaOverride });
-        document.getElementById("urlInput").value = url;
-        setStatus("저장된 번역 열기 (다시 번역하려면 '다시 번역' 클릭)");
+        document.getElementById("urlInput").value = hit.url || url;
+        if (total > 0 && done < total) {
+          setStatus(`저장된 부분 번역 열기 (${done}/${total}문단 완료 · 이어서 번역하려면 '다시 번역' 클릭)`);
+        } else {
+          setStatus("저장된 번역 열기 (다시 번역하려면 '다시 번역' 클릭)");
+        }
         renderBatchTocGrid();
+        return;
+      }
+      if (!confirm("저장된 번역 기록이 없는 회차입니다. 새로 번역을 시작할까요?")) {
+        setStatus("저장된 번역 없음 (자동 번역 취소)");
         return;
       }
       handleTranslateUrl(url, false);
@@ -2262,8 +2307,14 @@
         const info = document.createElement("div");
         info.className = "history-info";
         info.innerHTML = `<div class="history-title"></div><div class="history-sub"></div>`;
-        info.querySelector(".history-title").textContent = item.titleKo || item.titleOrig || "직접 입력 번역";
-        info.querySelector(".history-sub").textContent = `${item.workTitle || "카쿠요무"} · ${item.savedAt || ""}`;
+        const origCnt = Array.isArray(item.parasOrig) ? item.parasOrig.filter(t => (t || "").trim()).length : 0;
+        const koCnt = Array.isArray(item.parasKo) ? item.parasKo.filter((t, i) => (item.parasOrig?.[i] || "").trim() && (t || "").trim()).length : 0;
+        const epMatch = String(item.url || "").match(/\/episodes\/(\d+)/i);
+        const epNumLabel = item.episodeIndex ? `${item.episodeIndex}화 · ` : "";
+        const statusLabel = origCnt > 0 ? (koCnt >= origCnt ? "완료" : `부분 ${koCnt}/${origCnt}`) : "저장됨";
+        const shortId = epMatch ? ` · #${epMatch[1].slice(-5)}` : "";
+        info.querySelector(".history-title").textContent = `${epNumLabel}${item.titleKo || item.titleOrig || "직접 입력 번역"}`;
+        info.querySelector(".history-sub").textContent = `${statusLabel} · ${item.workTitleKo || item.workTitle || "카쿠요무"}${shortId} · ${item.savedAt || ""}`;
         info.addEventListener("click", () => {
           renderEpisode(item);
           if (item.url) document.getElementById("urlInput").value = item.url;
