@@ -1316,11 +1316,11 @@
                 ...((() => {
                   const m = (cfg.geminiModel || "").toLowerCase();
                   const ignoresTemp = m.startsWith("gemini-4") || /gemini-3\.(5|6|7|8)/.test(m);
-                  const gc = {};
+                  const gc = { maxOutputTokens: 65536 };
                   if (!ignoresTemp) gc.temperature = Number(cfg.temperature) || 0.7;
                   const tl = mapThinkingLevel(m, cfg.thinkingLevel);
                   if (tl) gc.thinkingConfig = { thinkingLevel: tl };
-                  return Object.keys(gc).length ? { generationConfig: gc } : {};
+                  return { generationConfig: gc };
                 })())
               })
             });
@@ -1338,28 +1338,33 @@
             let fullText = "";
             let finishReason = "";
             let blockReason = "";
+            const consumeSseLine = (line) => {
+              if (!line || !line.startsWith("data:")) return;
+              const payload = line.slice(5).trim();
+              if (!payload || payload === "[DONE]") return;
+              try {
+                const data = JSON.parse(payload);
+                if (data?.promptFeedback?.blockReason) blockReason = data.promptFeedback.blockReason;
+                const cand = data?.candidates?.[0];
+                if (cand?.finishReason) finishReason = cand.finishReason;
+                const delta = cand?.content?.parts?.filter(pt => !pt.thought).map(pt => pt.text || "").join("") || "";
+                if (delta) {
+                  fullText += delta;
+                  if (onPartialText) onPartialText(fullText);
+                }
+              } catch {}
+            };
             while (true) {
               const { value, done } = await reader.read();
               if (done) break;
               buf += decoder.decode(value, { stream: true });
               const lines = buf.split(/\r?\n/);
               buf = lines.pop() || "";
-              for (const line of lines) {
-                if (!line.startsWith("data:")) continue;
-                const payload = line.slice(5).trim();
-                if (!payload || payload === "[DONE]") continue;
-                try {
-                  const data = JSON.parse(payload);
-                  if (data?.promptFeedback?.blockReason) blockReason = data.promptFeedback.blockReason;
-                  const cand = data?.candidates?.[0];
-                  if (cand?.finishReason) finishReason = cand.finishReason;
-                  const delta = cand?.content?.parts?.filter(pt => !pt.thought).map(pt => pt.text || "").join("") || "";
-                  if (delta) {
-                    fullText += delta;
-                    if (onPartialText) onPartialText(fullText);
-                  }
-                } catch {}
-              }
+              for (const line of lines) consumeSseLine(line);
+            }
+            buf += decoder.decode();
+            if (buf.trim()) {
+              for (const line of buf.split(/\r?\n/)) consumeSseLine(line);
             }
             keyIndex = (actualIdx + 1) % keys.length;
             recordApiCall("gemini", cfg.geminiModel || "gemini-4-hydrogen", systemText + userText, fullText, false);
@@ -1586,6 +1591,17 @@
       const koHangulCount = (k.match(/[\uac00-\ud7a3]/g) || []).length;
       return koKanaCount >= 5 && koHangulCount === 0;
     }
+    function isLikelyTruncated(orig, ko) {
+      const o = String(orig || "").trim();
+      const k = String(ko || "").trim();
+      if (!o || !k) return false;
+      if ((o.includes("「") && o.includes("」") && k.includes("「") && !k.includes("」")) ||
+          (o.includes("『") && o.includes("』") && k.includes("『") && !k.includes("』"))) {
+        return true;
+      }
+      if (o.length >= 20 && k.length < o.length * 0.35) return true;
+      return false;
+    }
 
     async function translateLines(lines, onChunkDone = null, existingOut = null, startLabel = "") {
       const result = existingOut && existingOut.length === lines.length ? existingOut.slice() : lines.map(() => "");
@@ -1636,7 +1652,7 @@
           let changed = 0;
           chunk.forEach((item, idx) => {
             const val = (parsed[idx] || "").trim();
-            if (val && !savedIdsInChunk.has(item.id) && !isUntranslatedJapanese(item.text, val)) {
+            if (val && !savedIdsInChunk.has(item.id) && !isUntranslatedJapanese(item.text, val) && !isLikelyTruncated(item.text, val)) {
               result[item.id] = applyReplace(val);
               savedIdsInChunk.add(item.id);
               changed += 1;
@@ -1655,20 +1671,37 @@
 
         try {
           const streamRes = await callAIStream(sys, prompt, (partialRaw) => applyPartialFromStream(partialRaw, false));
-          applyPartialFromStream(streamRes.text || "", true);
+          const cleanStop = !streamRes.finishReason || streamRes.finishReason === "STOP";
+          applyPartialFromStream(streamRes.text || "", cleanStop);
 
-          // 멈춘 지점 이후 아직 번역 안 된 줄만 골라 자동 이어받기 (예: 5000자 중 1600자 완료 시 나머지 3400자만 요청!)
-          const remaining = chunk.filter(item => !savedIdsInChunk.has(item.id));
-          if (remaining.length > 0 && remaining.length < chunk.length && !currentAbort.signal.aborted) {
+          // 비정상 종료 또는 문장 끝 잘림 감지 시 마지막 잘린 줄은 재번역 대상으로 되돌림
+          const dropIfTruncated = () => {
+            const doneItems = chunk.filter(item => savedIdsInChunk.has(item.id));
+            if (doneItems.length > 0) {
+              const last = doneItems[doneItems.length - 1];
+              if (isLikelyTruncated(last.text, result[last.id])) {
+                savedIdsInChunk.delete(last.id);
+                result[last.id] = "";
+              }
+            }
+          };
+          if (!cleanStop) dropIfTruncated();
+
+          // 멈춘 지점 이후 아직 번역 안 된 줄만 골라 최대 2회 자동 이어받기
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const remaining = chunk.filter(item => !savedIdsInChunk.has(item.id));
+            if (!(remaining.length > 0 && remaining.length < chunk.length && !currentAbort.signal.aborted)) break;
             try {
               const remChars = remaining.reduce((a, b) => a + b.text.length, 0);
-              setStatus(`중단 지점 이후 남은 ${remaining.length}문단(${remChars}자) 이어서 번역 중...`);
+              setStatus(`중단·잘림 지점 이후 남은 ${remaining.length}문단(${remChars}자) 이어서 번역 중...`);
               const retryPrompt = remaining.map(x => `[${x.id}] ${x.text}`).join("\n");
               const retryRes = await callAIStream(sys, retryPrompt, (pRaw) => applyPartialFromStream(pRaw, false));
-              applyPartialFromStream(retryRes.text || "", true);
+              const retryClean = !retryRes.finishReason || retryRes.finishReason === "STOP";
+              applyPartialFromStream(retryRes.text || "", retryClean);
+              if (!retryClean) dropIfTruncated();
             } catch (remErr) {
               if (remErr.name === "AbortError" || currentAbort.signal.aborted) throw remErr;
-              // 남은 구간이 차단된 경우 이미 저장된 앞부분은 그대로 보존!
+              break;
             }
           }
 
