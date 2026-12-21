@@ -1573,11 +1573,23 @@
       try { localStorage.setItem(STORAGE_WORK_TITLES, JSON.stringify(workTitleCache)); } catch {}
     }
 
+    function isUntranslatedJapanese(orig, ko) {
+      const o = String(orig || "").trim();
+      const k = String(ko || "").trim();
+      if (!o || !k) return false;
+      const origHasKana = /[\u3040-\u30ff]/.test(o);
+      if (!origHasKana) return false;
+      if (k === o) return true;
+      const koKanaCount = (k.match(/[\u3040-\u30ff]/g) || []).length;
+      const koHangulCount = (k.match(/[\uac00-\ud7a3]/g) || []).length;
+      return koKanaCount >= 5 && koHangulCount === 0;
+    }
+
     async function translateLines(lines, onChunkDone = null, existingOut = null, startLabel = "") {
       const result = existingOut && existingOut.length === lines.length ? existingOut.slice() : lines.map(() => "");
       const indexed = lines
         .map((t, i) => ({ id: i, text: t }))
-        .filter(x => x.text.trim().length > 0 && !(existingOut && existingOut[x.id] && !existingOut[x.id].startsWith("[번역 중단") && !existingOut[x.id].startsWith("[API 차단")));
+        .filter(x => x.text.trim().length > 0 && !(existingOut && existingOut[x.id] && !existingOut[x.id].startsWith("[번역 중단") && !existingOut[x.id].startsWith("[API 차단") && !isUntranslatedJapanese(x.text, existingOut[x.id])));
       if (!indexed.length) return result;
 
       const maxChars = Math.max(800, Number(cfg.chunkChars) || 3000);
@@ -1622,7 +1634,7 @@
           let changed = 0;
           chunk.forEach((item, idx) => {
             const val = (parsed[idx] || "").trim();
-            if (val && !savedIdsInChunk.has(item.id)) {
+            if (val && !savedIdsInChunk.has(item.id) && !isUntranslatedJapanese(item.text, val)) {
               result[item.id] = applyReplace(val);
               savedIdsInChunk.add(item.id);
               changed += 1;
@@ -2439,7 +2451,19 @@
             }
           }
           batchState.results.push(done);
-          renderBatchToReader(batchState.results, batchState.workTitle);
+          if (batchState.results.length === 1) {
+            const firstIdx = Math.max(0, s - 1);
+            renderEpisode({
+              ...done,
+              episodeIndex: done.episodeIndex || (firstIdx + 1),
+              prevUrl: firstIdx > 0 ? batchState.episodes[firstIdx - 1].url : done.prevUrl,
+              nextUrl: firstIdx < batchState.episodes.length - 1 ? batchState.episodes[firstIdx + 1].url : done.nextUrl
+            });
+          } else if (currentEpisode && isSameEpisodeUrl(currentEpisode.url, done.url)) {
+            const curIdx = batchState.episodes.findIndex(e => isSameEpisodeUrl(e.url, currentEpisode.url));
+            document.getElementById("prevEpBtn").disabled = !(curIdx > 0 || currentEpisode.prevUrl);
+            document.getElementById("nextEpBtn").disabled = !(curIdx >= 0 && curIdx < batchState.episodes.length - 1) && !currentEpisode.nextUrl;
+          }
           renderBatchTocGrid();
           if (followNext && i === queue.length - 1 && done.nextUrl && !seenUrls.has(done.nextUrl)) {
             seenUrls.add(done.nextUrl);
@@ -2503,8 +2527,12 @@
 
     document.getElementById("exportPdfBtn").addEventListener("click", () => {
       if (!batchState.results.length) return;
+      const prevEp = currentEpisode;
       renderBatchToReader(batchState.results, batchState.workTitle);
-      setTimeout(() => window.print(), 250);
+      setTimeout(() => {
+        window.print();
+        if (prevEp) setTimeout(() => renderEpisode(prevEp), 300);
+      }, 250);
     });
 
     document.getElementById("resetQuotaBtn").addEventListener("click", () => {
