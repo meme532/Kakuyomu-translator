@@ -969,6 +969,24 @@
     </div>
   </div>
 
+  <!-- 파일 저장 / 공유 안내 모달 -->
+  <div class="modal-backdrop" id="exportModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <span class="modal-title" id="exportModalTitle">파일 내보내기</span>
+        <button type="button" id="closeExportModalBtn">닫기</button>
+      </div>
+      <div class="modal-body">
+        <p id="exportModalMsg" style="margin:0 0 10px; line-height:1.6; font-size:14px;"></p>
+        <div class="hint" id="exportModalPath" style="margin:0 0 12px; padding:10px; border-radius:8px; background:var(--bg); border:1px solid var(--border);"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="exportShareAgainBtn" class="btn-primary">파일에 저장 / 공유 열기</button>
+          <button type="button" id="exportCopyBtn">전체 텍스트 복사</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -2010,11 +2028,18 @@
       };
 
       const label = metaOverride.episodeIndex ? `${metaOverride.episodeIndex}화` : "";
+      const syncBatchResult = (epObj) => {
+        const bi = batchState.results.findIndex(x => isSameEpisodeUrl(x.url, epObj.url));
+        if (bi >= 0) batchState.results[bi] = { ...batchState.results[bi], ...epObj };
+        renderBatchTocGrid();
+      };
+
       const translated = await translateLines(
         allLines,
         (partialArr) => {
           const partialItem = buildItem(partialArr);
           saveToCache(partialItem);
+          syncBatchResult(partialItem);
           if (!batchState.running) renderEpisode(partialItem);
         },
         existingOut,
@@ -2023,6 +2048,7 @@
 
       const finalItem = buildItem(translated);
       saveToCache(finalItem);
+      syncBatchResult(finalItem);
       return finalItem;
     }
 
@@ -2031,6 +2057,13 @@
     function renderBatchTocGrid() {
       const grid = document.getElementById("batchTocGrid");
       if (!grid) return;
+      const anySaved = batchState.results.length > 0 || batchState.episodes.some(ep => Boolean(findSavedEpisode(ep.url)));
+      const eTxt = document.getElementById("exportTxtBtn");
+      const eDoc = document.getElementById("exportDocBtn");
+      const ePdf = document.getElementById("exportPdfBtn");
+      if (eTxt) eTxt.disabled = !anySaved;
+      if (eDoc) eDoc.disabled = !anySaved;
+      if (ePdf) ePdf.disabled = !anySaved;
       if (!batchState.episodes.length) {
         grid.innerHTML = "";
         return;
@@ -2230,6 +2263,7 @@
         const item = await translateSingleEpisodeObj(url, {}, forceRetranslate, true);
         setProgress(null);
         renderEpisode(item);
+        renderBatchTocGrid();
         const oCnt = Array.isArray(item.parasOrig) ? item.parasOrig.filter(t => (t || "").trim()).length : 0;
         const kCnt = Array.isArray(item.parasKo) ? item.parasKo.filter((t, i) => (item.parasOrig?.[i] || "").trim() && (t || "").trim()).length : 0;
         if (oCnt > 0 && kCnt < oCnt) {
@@ -2680,35 +2714,142 @@
       toast("번역을 즉시 중단합니다.");
     });
 
+    let lastExportPayload = { content: "", filename: "", mime: "text/plain;charset=utf-8", plainText: "" };
+    function getExportItems() {
+      if (batchState.results.length) return batchState.results;
+      if (batchState.episodes.length) {
+        const list = [];
+        batchState.episodes.forEach((ep, idx) => {
+          const hit = findSavedEpisode(ep.url);
+          if (hit) list.push({ ...hit, episodeIndex: hit.episodeIndex || (idx + 1) });
+        });
+        if (list.length) return list;
+      }
+      return currentEpisode ? [currentEpisode] : [];
+    }
+    function openExportInfo(title, msg, pathHint, payload) {
+      lastExportPayload = payload;
+      document.getElementById("exportModalTitle").textContent = title;
+      document.getElementById("exportModalMsg").textContent = msg;
+      document.getElementById("exportModalPath").textContent = pathHint;
+      document.getElementById("exportShareAgainBtn").style.display = payload && payload.content ? "inline-flex" : "none";
+      document.getElementById("exportModal").classList.add("open");
+    }
+    async function exportFileSmart(content, filename, mime, plainText) {
+      const blob = new Blob([content], { type: mime });
+      const file = (typeof File !== "undefined") ? new File([blob], filename, { type: mime }) : null;
+      const saveHint = `저장 위치 안내: iPad 공유 창에서 '파일에 저장' 선택 → 파일 앱(나의 iPad 또는 다운로드 폴더) / 파일명: ${filename}`;
+      // 1차: iOS/iPadOS WKWebView 기본 공유 시트 (파일에 저장 직접 지원)
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: filename });
+          setStatus(`저장/공유 완료: ${filename}`);
+          toast(`저장 완료/공유됨: ${filename} (파일 앱에서 선택한 폴더 확인)`);
+          return;
+        } catch (e) {
+          if (e && e.name === "AbortError") {
+            setStatus("파일 저장/공유 취소됨");
+            return;
+          }
+        }
+      }
+      // 2차: 데스크톱/Safari 다운로드 시도 (Blob 해제 지연)
+      try {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        setStatus(`다운로드 시도됨: ${filename}`);
+        toast(`다운로드 시작: ${filename} (브라우저/파일 앱 → 다운로드)`);
+      } catch {}
+      // 3차: WKWebView가 다운로드를 무시할 때를 대비한 안내/복사 창
+      openExportInfo(
+        "파일 저장 · 공유 안내",
+        `iPad 앱 내부에서는 일반 파일 다운로드가 제한될 수 있습니다. 아래 버튼으로 공유 창에서 '파일에 저장'을 누르거나 전체 텍스트를 복사해 메모/한글 앱에 붙여 넣어 주세요.`,
+        saveHint,
+        { content, filename, mime, plainText: plainText || String(content) }
+      );
+    }
+    document.getElementById("closeExportModalBtn").addEventListener("click", () => {
+      document.getElementById("exportModal").classList.remove("open");
+    });
+    document.getElementById("exportShareAgainBtn").addEventListener("click", async () => {
+      const p = lastExportPayload;
+      if (!p || !p.content) return;
+      const blob = new Blob([p.content], { type: p.mime });
+      try {
+        if (typeof File !== "undefined" && navigator.canShare) {
+          const f = new File([blob], p.filename, { type: p.mime });
+          if (navigator.canShare({ files: [f] })) {
+            await navigator.share({ files: [f], title: p.filename });
+            toast(`공유/저장 창 열림: ${p.filename}`);
+            return;
+          }
+        }
+        if (navigator.share) {
+          await navigator.share({ title: p.filename, text: p.plainText || String(p.content) });
+          toast("텍스트 공유 창을 열었습니다.");
+          return;
+        }
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+      }
+      toast("이 환경에서는 파일 공유 창을 열 수 없어 '전체 텍스트 복사'를 이용해 주세요.");
+    });
+    document.getElementById("exportCopyBtn").addEventListener("click", async () => {
+      const txt = lastExportPayload.plainText || String(lastExportPayload.content || "");
+      if (!txt) return toast("복사할 내용이 없습니다.");
+      try {
+        await navigator.clipboard.writeText(txt);
+        toast("전체 번역본을 클립보드에 복사했습니다!");
+      } catch {
+        toast("복사에 실패했습니다. 본문을 길게 눌러 복사해 주세요.");
+      }
+    });
+
+    function getSafeExportBase() {
+      const raw = getLockedWorkTitle(batchState.episodes[0]?.url || currentEpisode?.url || "", batchState.workTitle || currentEpisode?.workTitle || "")
+        || batchState.workTitle || currentEpisode?.workTitle || "kakuyomu";
+      return raw.replace(/[\\/:*?"<>|]/g, "_").slice(0, 80);
+    }
+
     document.getElementById("exportTxtBtn").addEventListener("click", () => {
-      if (!batchState.results.length) return;
-      const txt = buildExportText(batchState.results, batchState.workTitle);
-      const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `${(batchState.workTitle || "kakuyomu").replace(/[\\/:*?"<>|]/g, "_")}.txt`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      const items = getExportItems();
+      if (!items.length) return toast("저장할 번역된 회차가 없습니다.");
+      const txt = buildExportText(items, batchState.workTitle || currentEpisode?.workTitle || "");
+      exportFileSmart(txt, `${getSafeExportBase()}.txt`, "text/plain;charset=utf-8", txt);
     });
 
     document.getElementById("exportDocBtn").addEventListener("click", () => {
-      if (!batchState.results.length) return;
-      const docHtml = buildExportHtmlDoc(batchState.results, batchState.workTitle);
-      const blob = new Blob([docHtml], { type: "application/msword;charset=utf-8" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `${(batchState.workTitle || "kakuyomu").replace(/[\\/:*?"<>|]/g, "_")}.doc`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      const items = getExportItems();
+      if (!items.length) return toast("저장할 번역된 회차가 없습니다.");
+      const wt = batchState.workTitle || currentEpisode?.workTitle || "";
+      const docHtml = buildExportHtmlDoc(items, wt);
+      const txt = buildExportText(items, wt);
+      exportFileSmart(docHtml, `${getSafeExportBase()}.doc`, "application/msword;charset=utf-8", txt);
     });
 
     document.getElementById("exportPdfBtn").addEventListener("click", () => {
-      if (!batchState.results.length) return;
+      const items = getExportItems();
+      if (!items.length) return toast("PDF로 저장할 번역된 회차가 없습니다.");
+      const wt = batchState.workTitle || currentEpisode?.workTitle || "";
+      const txt = buildExportText(items, wt);
+      const fname = `${getSafeExportBase()}.pdf`;
       const prevEp = currentEpisode;
-      renderBatchToReader(batchState.results, batchState.workTitle);
+      renderBatchToReader(items, wt);
       setTimeout(() => {
-        window.print();
-        if (prevEp) setTimeout(() => renderEpisode(prevEp), 300);
+        try { window.print(); } catch {}
+        openExportInfo(
+          "PDF 인쇄 · 저장 안내",
+          "iPad 앱에서는 인쇄 창이 열리지 않을 수 있습니다. 인쇄 창이 열리면 미리보기를 두 손가락으로 확대하거나 공유 버튼 → '파일에 저장'으로 PDF를 저장하세요. 창이 안 뜨면 아래 텍스트 공유/복사 후 메모·Pages·한글 앱에서 PDF로 내보내실 수 있습니다.",
+          `저장 위치: 공유 창에서 '파일에 저장' 선택 → 파일 앱(나의 iPad / 다운로드) / 권장 파일명: ${fname}`,
+          { content: txt, filename: `${getSafeExportBase()}.txt`, mime: "text/plain;charset=utf-8", plainText: txt }
+        );
+        if (prevEp) setTimeout(() => renderEpisode(prevEp), 400);
       }, 250);
     });
 
@@ -2790,7 +2931,7 @@
           `[추천이유]: (왜 이 제목이 가장 좋은지 한두 문장)`
         ].join("\n");
         const res = await callAI(sys, user);
-        const raw = String(res.text || "").trim();
+        const raw = String((res && typeof res === "object" ? res.text : res) || "").trim();
         let list = [];
         let recIdx = 0;
         let recReason = "";
