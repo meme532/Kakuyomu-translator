@@ -954,6 +954,7 @@
         </div>
         <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
           <button type="button" id="tcGenerateBtn" class="btn-primary">AI 후보 3안 생성 · 추천 받기</button>
+          <button type="button" id="tcSkipAndRunBtn" style="display:none;">제목 나중에 정하고 바로 번역</button>
         </div>
         <div id="tcStatus" class="hint" style="margin:0 0 10px;"></div>
         <div id="tcResults"></div>
@@ -1448,7 +1449,6 @@
           } catch (err) {
             lastErr = err;
             if (err.name === "AbortError") throw err;
-            if (String(err.message || "").includes("PROHIBITED_CONTENT")) throw err;
           }
         }
         throw lastErr;
@@ -1799,13 +1799,14 @@
           };
           if (!cleanStop) dropIfTruncated();
 
-          // 멈춘 지점 이후 아직 번역 안 된 줄만 골라 최대 2회 자동 이어받기
-          for (let attempt = 0; attempt < 2; attempt++) {
+          // 멈춘 지점 이후 아직 번역 안 된 줄만 골라 최대 6회 끝까지 재시도 (중단 버튼만 즉시 정지)
+          for (let attempt = 0; attempt < 6; attempt++) {
             const remaining = chunk.filter(item => !savedIdsInChunk.has(item.id));
-            if (!(remaining.length > 0 && remaining.length < chunk.length && !currentAbort.signal.aborted)) break;
+            if (!(remaining.length > 0 && !currentAbort.signal.aborted)) break;
             try {
               const remChars = remaining.reduce((a, b) => a + b.text.length, 0);
-              setStatus(`중단·잘림 지점 이후 남은 ${remaining.length}문단(${remChars}자) 이어서 번역 중...`);
+              setStatus(`자동 이어받기 ${attempt + 1}/6회: 남은 ${remaining.length}문단(${remChars}자) 재시도 중...`);
+              await new Promise(r => setTimeout(r, 500));
               const retryPrompt = remaining.map(x => `[${x.id}] ${x.text}`).join("\n");
               const retryRes = await callAIStream(sys, retryPrompt, (pRaw) => applyPartialFromStream(pRaw, false));
               const retryClean = !retryRes.finishReason || retryRes.finishReason === "STOP";
@@ -1813,8 +1814,7 @@
               if (!retryClean) dropIfTruncated();
             } catch (remErr) {
               if (remErr.name === "AbortError" || currentAbort.signal.aborted) throw remErr;
-              setStatus(`이어받기 실패(${remErr.message}) — 지금까지 저장된 내용 보존`);
-              break;
+              setStatus(`이어받기 ${attempt + 1}/6회 실패(${remErr.message}) — 다음 재시도 진행`);
             }
           }
 
@@ -2569,6 +2569,12 @@
       const s = Math.max(1, parseInt(document.getElementById("batchStart").value, 10) || 1);
       const e = Math.min(batchState.episodes.length, parseInt(document.getElementById("batchEnd").value, 10) || batchState.episodes.length);
       if (s > e) return toast("시작 화가 끝 화보다 클 수 없습니다.");
+      const firstBatchUrl = batchState.episodes[0]?.url || "";
+      if (batchState.workTitle && !getLockedWorkTitle(firstBatchUrl, batchState.workTitle) && !batchState.titlePromptShown) {
+        batchState.titlePromptShown = true;
+        openTitleCompareModal(true);
+        return;
+      }
       batchState.running = true;
       batchState.stopRequested = false;
       batchState.results = [];
@@ -2720,21 +2726,33 @@
     refreshLoginStatus();
   
     /* 작품 제목 비교 · 확정 모달 */
-    let tcContext = { url: "", origTitle: "" };
-    function openTitleCompareModal() {
+    let tcContext = { url: "", origTitle: "", startBatchAfter: false };
+    function finishTitleCompareAndMaybeRun() {
+      const shouldRun = tcContext.startBatchAfter;
+      tcContext.startBatchAfter = false;
+      document.getElementById("titleCompareModal").classList.remove("open");
+      if (shouldRun && batchState.episodes.length && !batchState.running) {
+        document.getElementById("batchRunBtn").click();
+      }
+    }
+    function openTitleCompareModal(startBatchAfter = false) {
       const orig = (batchState.workTitle || currentEpisode?.workTitle || "").trim();
       const url = currentEpisode?.url || (batchState.episodes[0]?.url) || document.getElementById("urlInput").value.trim();
       if (!orig) return toast("먼저 소설 주소나 회차를 불러와 주세요.");
-      tcContext = { url, origTitle: orig };
+      tcContext = { url, origTitle: orig, startBatchAfter: Boolean(startBatchAfter) };
       const curKo = getLockedWorkTitle(url, orig) || "(미확정)";
       document.getElementById("tcOrigTitle").textContent = orig;
       document.getElementById("tcCurrentTitle").textContent = curKo;
       document.getElementById("tcCustomInput").value = curKo === "(미확정)" ? "" : curKo;
-      document.getElementById("tcStatus").textContent = "아래 버튼을 누르면 AI가 스타일별 제목 후보 3개와 선정 이유·추천 1위를 비교해 줍니다.";
+      document.getElementById("tcSkipAndRunBtn").style.display = startBatchAfter ? "inline-flex" : "none";
+      document.getElementById("tcStatus").textContent = startBatchAfter
+        ? "번역을 시작하기 전에 작품 제목을 먼저 확정해 주세요. (모든 회차에 통일됩니다)"
+        : "아래 버튼을 누르면 AI가 스타일별 제목 후보 3개와 선정 이유·추천 1위를 비교해 줍니다.";
       document.getElementById("tcResults").innerHTML = "";
       document.getElementById("titleCompareModal").classList.add("open");
     }
-    document.getElementById("openTitleCompareBtn").addEventListener("click", openTitleCompareModal);
+    document.getElementById("openTitleCompareBtn").addEventListener("click", () => openTitleCompareModal(false));
+    document.getElementById("tcSkipAndRunBtn").addEventListener("click", finishTitleCompareAndMaybeRun);
     document.getElementById("closeTitleCompareBtn").addEventListener("click", () => {
       document.getElementById("titleCompareModal").classList.remove("open");
     });
@@ -2744,7 +2762,7 @@
       applyLockedWorkTitle(tcContext.url, tcContext.origTitle, val);
       document.getElementById("tcCurrentTitle").textContent = val;
       toast("작품 제목을 확정해 모든 회차에 고정했습니다.");
-      document.getElementById("titleCompareModal").classList.remove("open");
+      finishTitleCompareAndMaybeRun();
     });
     document.getElementById("tcGenerateBtn").addEventListener("click", async () => {
       if (!tcContext.origTitle) return;
@@ -2803,7 +2821,7 @@
             document.getElementById("tcCurrentTitle").textContent = c.title;
             document.getElementById("tcCustomInput").value = c.title;
             toast("작품 제목을 확정해 모든 회차에 고정했습니다.");
-            document.getElementById("titleCompareModal").classList.remove("open");
+            finishTitleCompareAndMaybeRun();
           });
           card.appendChild(head);
           card.appendChild(main);
