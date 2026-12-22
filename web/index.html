@@ -540,13 +540,21 @@
       margin-bottom: 8px;
       font-size: 13px;
     }
+    @page {
+      size: A4;
+      margin: 19mm 18mm 21mm 18mm;
+    }
     @media print {
       html, body, .app-shell, .main-scroll {
         height: auto !important;
         max-height: none !important;
         overflow: visible !important;
         background: #fff !important;
-        color: #111 !important;
+        color: #1c1d1b !important;
+        font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif !important;
+        font-size: 10.5pt !important;
+        line-height: 1.78 !important;
+        letter-spacing: -0.01em !important;
       }
       .topbar, .bottombar, .input-card, .modal-backdrop, .toast {
         display: none !important;
@@ -557,7 +565,45 @@
         padding: 0 !important;
         max-width: none !important;
       }
-      .para-block { page-break-inside: avoid; }
+      .reader-meta {
+        font-size: 9pt !important;
+        color: #6b726c !important;
+        margin-bottom: 6pt !important;
+      }
+      .reader-title {
+        font-size: 18pt !important;
+        font-weight: 700 !important;
+        line-height: 1.35 !important;
+        letter-spacing: -0.02em !important;
+        color: #141715 !important;
+        margin: 0 0 12pt !important;
+        padding-bottom: 8pt !important;
+        border-bottom: 1.5pt solid #3d6b56 !important;
+      }
+      .reader-chapter {
+        color: #3d6b56 !important;
+        font-size: 12pt !important;
+        font-weight: 700 !important;
+        margin: 20pt 0 8pt !important;
+      }
+      .para-block {
+        page-break-inside: avoid;
+        break-inside: avoid;
+        margin-bottom: 8pt !important;
+        word-break: keep-all;
+        orphans: 3;
+        widows: 3;
+      }
+      .para-ko {
+        margin: 0 !important;
+        font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif !important;
+        font-size: 10.5pt !important;
+        line-height: 1.78 !important;
+      }
+      .ep-print-break {
+        page-break-before: always;
+        break-before: page;
+      }
     }
 
   </style>
@@ -2153,18 +2199,219 @@
 
     function buildExportHtmlDoc(items, workTitle) {
       const esc = s => String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-      let body = `<h1>${esc(workTitleCache[workTitle] || workTitle || "카쿠요무 번역본")}</h1>`;
-      items.forEach(ep => {
-        const tag = ep.episodeIndex ? `${ep.episodeIndex}화 · ` : "";
-        if (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) {
-          body += `<h2 style="color:#3d6b56; margin-top:28px; border-bottom:1px solid #ccc; padding-bottom:4px;">${esc(ep.chapterTitleKo || ep.chapterTitle)}</h2>`;
-        }
-        body += `<h3 style="margin-top:20px;">${esc(tag + (ep.titleKo || ep.titleOrig || ""))}</h3>`;
-        (ep.parasKo || []).forEach(p => {
-          body += p.trim() ? `<p style="line-height:1.8; margin:0 0 8px;">${esc(p)}</p>` : `<p style="height:10px;"></p>`;
+      const firstUrl = (items[0] && items[0].url) || "";
+      const bookTitle = getLockedWorkTitle(firstUrl, workTitle) || workTitleCache[workTitle] || workTitle || "카쿠요무 번역본";
+      const epRange = items.length > 1
+        ? `총 ${items.length}화 수록`
+        : (items[0]?.episodeIndex ? `${items[0].episodeIndex}화` : "1화 수록");
+      const todayStr = new Date().toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" });
+
+      let body = `
+        <section class="cover">
+          <div class="cover-eyebrow">카쿠요무 번역본</div>
+          <h1 class="cover-title">${esc(bookTitle)}</h1>
+          <div class="cover-rule"></div>
+          <div class="cover-meta">${esc(epRange)} · ${esc(todayStr)}</div>
+        </section>`;
+
+      if (items.length > 1) {
+        body += `<br clear="all" style="page-break-before:always; mso-break-type:section-break;" />`;
+        body += `<section class="toc"><h2 class="toc-title">목 차</h2><ol>`;
+        items.forEach((ep, i) => {
+          const num = ep.episodeIndex || (i + 1);
+          const epT = (ep.workTitle && ep.titleOrig && normTitle(ep.workTitle) === normTitle(ep.titleOrig))
+            ? `${num}화`
+            : `${num}화  ${ep.titleKo || ep.titleOrig || ""}`;
+          body += `<li><a href="#ep-${i + 1}">${esc(epT)}</a></li>`;
         });
+        body += `</ol></section>`;
+      }
+
+      items.forEach((ep, i) => {
+        const num = ep.episodeIndex || (i + 1);
+        const epTitleRaw = (ep.workTitle && ep.titleOrig && normTitle(ep.workTitle) === normTitle(ep.titleOrig))
+          ? bookTitle
+          : (ep.titleKo || ep.titleOrig || "");
+        body += `<br clear="all" style="page-break-before:always; mso-break-type:section-break;" />`;
+        body += `<article class="episode" id="ep-${i + 1}">`;
+        if (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) {
+          body += `<div class="chapter-badge">${esc(ep.chapterTitleKo || ep.chapterTitle)}</div>`;
+        }
+        body += `<div class="ep-num-line">제 ${num} 화</div>`;
+        body += `<h2 class="ep-title">${esc(epTitleRaw)}</h2>`;
+        const koList = ep.parasKo || [];
+        koList.forEach(p => {
+          const t = String(p || "").trim();
+          if (!t) {
+            body += `<div class="para-gap">&nbsp;</div>`;
+            return;
+          }
+          const isDialogue = /^[「『“"'(\[―…\-]/.test(t);
+          const cls = isDialogue ? "para dialogue" : "para";
+          body += `<p class="${cls}">${esc(t)}</p>`;
+        });
+        body += `</article>`;
       });
-      return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(workTitle)}</title></head><body style="font-family:'Malgun Gothic','Pretendard',sans-serif; max-width:760px; margin:24px auto;">${body}</body></html>`;
+
+      return `<!DOCTYPE html>
+<html lang="ko" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${esc(bookTitle)}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
+  <style>
+    @page {
+      size: A4;
+      margin: 22mm 20mm 22mm 20mm;
+      @bottom-center {
+        content: counter(page);
+        font-family: "Pretendard", -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: 9pt;
+        color: #7b807c;
+      }
+    }
+    @page :first {
+      @bottom-center { content: ""; }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      padding: 28px 22px 60px;
+      max-width: 680px;
+      background: #fff;
+      color: #1c1d1b;
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-size: 10.5pt;
+      line-height: 1.82;
+      letter-spacing: -0.01em;
+      word-break: keep-all;
+    }
+    .cover {
+      padding: 150pt 12pt 48pt;
+      text-align: center;
+    }
+    .cover-eyebrow {
+      font-size: 10pt;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      color: #3d6b56;
+      margin-bottom: 14pt;
+    }
+    .cover-title {
+      font-size: 24pt;
+      font-weight: 700;
+      line-height: 1.38;
+      margin: 0 auto 18pt;
+      max-width: 440pt;
+      color: #121513;
+    }
+    .cover-rule {
+      width: 48pt;
+      height: 1.5pt;
+      background: #3d6b56;
+      margin: 0 auto 16pt;
+    }
+    .cover-meta {
+      font-size: 10pt;
+      color: #6b716c;
+    }
+    .toc {
+      margin: 0;
+      padding: 20pt 22pt;
+      border-top: 1pt solid #d9d6ce;
+      border-bottom: 1pt solid #d9d6ce;
+    }
+    .toc-title {
+      font-size: 14pt;
+      font-weight: 700;
+      text-align: center;
+      letter-spacing: 0.2em;
+      color: #3d6b56;
+      margin: 0 0 16pt;
+    }
+    .toc ol {
+      margin: 0;
+      padding-left: 20pt;
+    }
+    .toc li {
+      margin: 5pt 0;
+      font-size: 10pt;
+      line-height: 1.6;
+    }
+    .toc a {
+      color: #262926;
+      text-decoration: none;
+    }
+    .episode {
+      margin: 0;
+      padding-top: 10pt;
+    }
+    .chapter-badge {
+      display: inline-block;
+      font-size: 9pt;
+      font-weight: 700;
+      color: #3d6b56;
+      border: 0.75pt solid #b8cdc2;
+      background: #f2f7f4;
+      padding: 2pt 9pt;
+      border-radius: 999px;
+      margin-bottom: 10pt;
+    }
+    .ep-num-line {
+      font-size: 9.5pt;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      color: #3d6b56;
+      margin-bottom: 4pt;
+    }
+    .ep-title {
+      font-size: 16pt;
+      font-weight: 700;
+      line-height: 1.4;
+      margin: 0 0 22pt;
+      padding-bottom: 10pt;
+      border-bottom: 1pt solid #d9d6ce;
+      color: #141715;
+    }
+    p.para {
+      margin: 0 0 7pt;
+      text-align: justify;
+      text-indent: 1em;
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-size: 10pt;
+      line-height: 1.82;
+      orphans: 3;
+      widows: 3;
+    }
+    p.para.dialogue {
+      text-indent: 0;
+    }
+    .para-gap {
+      height: 10pt;
+      line-height: 10pt;
+    }
+    @media print {
+      body {
+        max-width: none;
+        padding: 0;
+        font-size: 10pt;
+        line-height: 1.82;
+      }
+      .ep-title {
+        page-break-after: avoid;
+        break-after: avoid;
+      }
+      p.para {
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>${body}</body>
+</html>`;
     }
 
     function renderBatchToReader(items, workTitle) {
@@ -2833,21 +3080,33 @@
       exportFileSmart(docHtml, `${getSafeExportBase()}.doc`, "application/msword;charset=utf-8", txt);
     });
 
-    document.getElementById("exportPdfBtn").addEventListener("click", () => {
+    document.getElementById("exportPdfBtn").addEventListener("click", async () => {
       const items = getExportItems();
       if (!items.length) return toast("PDF로 저장할 번역된 회차가 없습니다.");
       const wt = batchState.workTitle || currentEpisode?.workTitle || "";
+      const printHtml = buildExportHtmlDoc(items, wt);
       const txt = buildExportText(items, wt);
-      const fname = `${getSafeExportBase()}.pdf`;
+      const base = getSafeExportBase();
+      // 새 .ipa 앱에서는 네이티브 iOS 인쇄/PDF 저장 창을 즉시 호출
+      if (isNative) {
+        try {
+          setStatus("인쇄 · PDF 저장 창 여는 중...");
+          await callBridge("printHtml", { html: printHtml, title: base });
+          setStatus("인쇄 · PDF 저장 창을 열었습니다.");
+          return;
+        } catch (err) {
+          // 구버전 .ipa(printHtml 미지원)인 경우 폴백으로 안내 창 표시
+        }
+      }
       const prevEp = currentEpisode;
       renderBatchToReader(items, wt);
       setTimeout(() => {
         try { window.print(); } catch {}
         openExportInfo(
-          "PDF 인쇄 · 저장 안내",
-          "iPad 앱에서는 인쇄 창이 열리지 않을 수 있습니다. 인쇄 창이 열리면 미리보기를 두 손가락으로 확대하거나 공유 버튼 → '파일에 저장'으로 PDF를 저장하세요. 창이 안 뜨면 아래 텍스트 공유/복사 후 메모·Pages·한글 앱에서 PDF로 내보내실 수 있습니다.",
-          `저장 위치: 공유 창에서 '파일에 저장' 선택 → 파일 앱(나의 iPad / 다운로드) / 권장 파일명: ${fname}`,
-          { content: txt, filename: `${getSafeExportBase()}.txt`, mime: "text/plain;charset=utf-8", plainText: txt }
+          "Pretendard PDF 인쇄 · 저장",
+          "새 .ipa를 설치하시면 앱 안에서 바로 iOS 인쇄/PDF 저장 창이 뜹니다. 지금 구버전 앱에서는 아래 [파일에 저장 / 공유 열기]로 인쇄용 HTML을 저장한 뒤 파일 앱·Safari에서 [공유 → 프린트 → PDF로 저장]을 눌러 주세요.",
+          `권장 파일명: ${base}_인쇄용.html (표지·목차·회차별 새 페이지·Pretendard·들여쓰기 적용)`,
+          { content: printHtml, filename: `${base}_인쇄용.html`, mime: "text/html;charset=utf-8", plainText: txt }
         );
         if (prevEp) setTimeout(() => renderEpisode(prevEp), 400);
       }, 250);

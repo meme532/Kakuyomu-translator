@@ -40,6 +40,32 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
                 self.resolve(reqId: reqId, ok: true, payload: ["enabled": enabled])
             }
 
+        case "printHtml":
+            let html = (body["html"] as? String) ?? ""
+            let title = (body["title"] as? String) ?? "카쿠요무 번역본"
+            DispatchQueue.main.async {
+                guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+                      let rootVC = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+                    self.resolve(reqId: reqId, ok: false, payload: ["message": "인쇄 화면을 열 수 없습니다."])
+                    return
+                }
+                let printController = UIPrintInteractionController.shared
+                let printInfo = UIPrintInfo(dictionary: nil)
+                printInfo.outputType = .general
+                printInfo.jobName = title
+                printController.printInfo = printInfo
+                let formatter = UIMarkupTextPrintFormatter(markupText: html)
+                formatter.perPageContentInsets = UIEdgeInsets(top: 36, left: 36, bottom: 36, right: 36)
+                printController.printFormatter = formatter
+                printController.present(from: rootVC.view.bounds, in: rootVC.view, animated: true) { _, completed, error in
+                    if let error = error {
+                        self.resolve(reqId: reqId, ok: false, payload: ["message": error.localizedDescription])
+                    } else {
+                        self.resolve(reqId: reqId, ok: true, payload: ["completed": completed])
+                    }
+                }
+            }
+
         case "openExternal":
             guard let rawUrl = body["url"] as? String, let url = URL(string: rawUrl) else {
                 resolve(reqId: reqId, ok: false, payload: ["message": "올바른 URL이 아닙니다."])
