@@ -253,12 +253,32 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
         let epRange = (doc["epRange"] as? String) ?? ""
         let dateStr = (doc["dateStr"] as? String) ?? ""
         let episodes = (doc["episodes"] as? [[String: Any]]) ?? []
+        let opts = (doc["options"] as? [String: Any]) ?? [:]
+
+        func optCGFloat(_ key: String, default defVal: CGFloat) -> CGFloat {
+            if let v = opts[key] as? CGFloat { return v }
+            if let v = opts[key] as? Double { return CGFloat(v) }
+            if let v = opts[key] as? Int { return CGFloat(v) }
+            if let v = opts[key] as? NSNumber { return CGFloat(v.doubleValue) }
+            if let s = opts[key] as? String, let d = Double(s) { return CGFloat(d) }
+            return defVal
+        }
+
+        let optIndent = (opts["indent"] as? Bool) ?? true
+        let optFontSize = max(7.5, min(16.0, optCGFloat("fontSize", default: 10.0)))
+        let optLineHeight = max(1.2, min(2.6, optCGFloat("lineHeight", default: 1.82)))
+        let optAlign: NSTextAlignment = ((opts["align"] as? String) == "left") ? .left : .justified
+        let optPageBreak = (opts["pageBreak"] as? Bool) ?? true
+        let optIncludeCover = (opts["includeCover"] as? Bool) ?? true
+        let optIncludeToc = (opts["includeToc"] as? Bool) ?? false
+        let optShowPageNumbers = (opts["showPageNumbers"] as? Bool) ?? true
+        let lineHeightMult = max(1.15, optLineHeight / 1.23)
 
         let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
         return renderer.pdfData { ctx in
             var pageNumber = 0
             func drawPageNumber() {
-                guard pageNumber > 0 else { return }
+                guard optShowPageNumbers, pageNumber > 0 else { return }
                 let pStyle = NSMutableParagraphStyle()
                 pStyle.alignment = .center
                 let attrs: [NSAttributedString.Key: Any] = [
@@ -280,49 +300,51 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
                 }
             }
 
-            // 1. 표지 페이지 (페이지 번호 숨김)
-            newPage(showNumber: false)
             let centerStyle = NSMutableParagraphStyle()
             centerStyle.alignment = .center
             centerStyle.lineSpacing = 6
 
-            let eyeStr = NSAttributedString(string: "카쿠요무 번역본", attributes: [
-                .font: font(10.5, bold: true),
-                .foregroundColor: sage,
-                .kern: 1.6,
-                .paragraphStyle: centerStyle
-            ])
-            eyeStr.draw(in: CGRect(x: marginX, y: 270, width: contentW, height: 24))
-
-            let titleAttr = NSAttributedString(string: bookTitle, attributes: [
-                .font: font(24, bold: true),
-                .foregroundColor: ink,
-                .paragraphStyle: centerStyle
-            ])
-            let titleRect = titleAttr.boundingRect(
-                with: CGSize(width: contentW - 24, height: 220),
-                options: [.usesLineFragmentOrigin, .usesFontLeading],
-                context: nil
-            )
-            let titleY: CGFloat = 304
-            titleAttr.draw(in: CGRect(x: marginX + 12, y: titleY, width: contentW - 24, height: ceil(titleRect.height) + 8))
-
-            let ruleY = titleY + ceil(titleRect.height) + 28
-            sage.setFill()
-            UIRectFill(CGRect(x: (pageW - 56) / 2, y: ruleY, width: 56, height: 2))
-
-            let metaText = [epRange, dateStr].filter { !$0.isEmpty }.joined(separator: "  ·  ")
-            if !metaText.isEmpty {
-                let metaAttr = NSAttributedString(string: metaText, attributes: [
-                    .font: font(10, bold: false),
-                    .foregroundColor: muted,
+            // 1. 표지 페이지 (옵션, 페이지 번호 숨김)
+            if optIncludeCover {
+                newPage(showNumber: false)
+                let eyeStr = NSAttributedString(string: "카쿠요무 번역본", attributes: [
+                    .font: font(10.5, bold: true),
+                    .foregroundColor: sage,
+                    .kern: 1.6,
                     .paragraphStyle: centerStyle
                 ])
-                metaAttr.draw(in: CGRect(x: marginX, y: ruleY + 18, width: contentW, height: 24))
+                eyeStr.draw(in: CGRect(x: marginX, y: 270, width: contentW, height: 24))
+
+                let titleAttr = NSAttributedString(string: bookTitle, attributes: [
+                    .font: font(24, bold: true),
+                    .foregroundColor: ink,
+                    .paragraphStyle: centerStyle
+                ])
+                let titleRect = titleAttr.boundingRect(
+                    with: CGSize(width: contentW - 24, height: 220),
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    context: nil
+                )
+                let titleY: CGFloat = 304
+                titleAttr.draw(in: CGRect(x: marginX + 12, y: titleY, width: contentW - 24, height: ceil(titleRect.height) + 8))
+
+                let ruleY = titleY + ceil(titleRect.height) + 28
+                sage.setFill()
+                UIRectFill(CGRect(x: (pageW - 56) / 2, y: ruleY, width: 56, height: 2))
+
+                let metaText = [epRange, dateStr].filter { !$0.isEmpty }.joined(separator: "  ·  ")
+                if !metaText.isEmpty {
+                    let metaAttr = NSAttributedString(string: metaText, attributes: [
+                        .font: font(10, bold: false),
+                        .foregroundColor: muted,
+                        .paragraphStyle: centerStyle
+                    ])
+                    metaAttr.draw(in: CGRect(x: marginX, y: ruleY + 18, width: contentW, height: 24))
+                }
             }
 
-            // 2. 목차 페이지 (2화 이상일 때)
-            if episodes.count > 1 {
+            // 2. 목차 페이지 (옵션, 2화 이상일 때)
+            if optIncludeToc && episodes.count > 1 {
                 newPage(showNumber: true)
                 var y = marginTop
                 let tocHeader = NSAttributedString(string: "목  차", attributes: [
@@ -362,54 +384,81 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
                 }
             }
 
-            // 3. 각 회차 (무조건 새 페이지 시작)
+            // 3. 각 회차 (옵션에 따라 새 페이지 시작 또는 연속 배치)
             let leftStyle = NSMutableParagraphStyle()
             leftStyle.alignment = .left
             leftStyle.lineSpacing = 4
 
             let narrationStyle = NSMutableParagraphStyle()
-            narrationStyle.alignment = .justified
-            narrationStyle.firstLineHeadIndent = 12
-            narrationStyle.lineHeightMultiple = 1.48
+            narrationStyle.alignment = optAlign
+            narrationStyle.firstLineHeadIndent = optIndent ? 12 : 0
+            narrationStyle.lineHeightMultiple = lineHeightMult
 
             let dialogueStyle = NSMutableParagraphStyle()
-            dialogueStyle.alignment = .justified
+            dialogueStyle.alignment = optAlign
             dialogueStyle.firstLineHeadIndent = 0
-            dialogueStyle.lineHeightMultiple = 1.48
+            dialogueStyle.lineHeightMultiple = lineHeightMult
 
-            let bodyFont = font(10, bold: false)
+            let bodyFont = font(optFontSize, bold: false)
 
+            var y: CGFloat = marginTop
             for (idx, ep) in episodes.enumerated() {
-                newPage(showNumber: true)
-                var y = marginTop
-
-                let num = (ep["num"] as? Int) ?? (idx + 1)
-                let chap = (ep["chapterTitle"] as? String) ?? ""
-                let epTitle = (ep["title"] as? String) ?? ""
-                let paras = (ep["paras"] as? [String]) ?? []
-
-                if !chap.isEmpty {
-                    let cAttr = NSAttributedString(string: "[ \(chap) ]", attributes: [
-                        .font: font(9.5, bold: true),
-                        .foregroundColor: sage,
-                        .paragraphStyle: leftStyle
-                    ])
-                    cAttr.draw(in: CGRect(x: marginX, y: y, width: contentW, height: 18))
-                    y += 22
+                if optPageBreak || idx == 0 {
+                    newPage(showNumber: true)
+                    y = marginTop
+                } else {
+                    y += 28
+                    if y + 96 > maxY {
+                        newPage(showNumber: true)
+                        y = marginTop
+                    }
                 }
 
-                let numAttr = NSAttributedString(string: "제 \(num) 화", attributes: [
-                    .font: font(9.5, bold: true),
-                    .foregroundColor: sage,
-                    .kern: 1.2,
-                    .paragraphStyle: leftStyle
-                ])
-                numAttr.draw(in: CGRect(x: marginX, y: y, width: contentW, height: 16))
-                y += 19
+                let num = (ep["num"] as? Int) ?? (idx + 1)
+                let chap = ((ep["chapterTitle"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let epLabelRaw = ((ep["epLabel"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let epLabel = epLabelRaw.isEmpty ? "제 \(num) 화" : epLabelRaw
+                let epTitle = ((ep["title"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let paras = (ep["paras"] as? [String]) ?? []
+
+                // 장 제목: 가운데 정렬 + 은은한 강조 배너 (상·하단 세이지 구분선)
+                if !chap.isEmpty {
+                    let cAttr = NSAttributedString(string: chap, attributes: [
+                        .font: font(14.5, bold: true),
+                        .foregroundColor: sage,
+                        .paragraphStyle: centerStyle
+                    ])
+                    let cb = cAttr.boundingRect(
+                        with: CGSize(width: contentW - 24, height: 140),
+                        options: [.usesLineFragmentOrigin, .usesFontLeading],
+                        context: nil
+                    )
+                    let chTextH = ceil(cb.height)
+                    let boxH = chTextH + 24
+                    let bannerBg = UIColor(red: 244.0/255.0, green: 247.0/255.0, blue: 245.0/255.0, alpha: 1.0)
+                    bannerBg.setFill()
+                    UIRectFill(CGRect(x: marginX, y: y, width: contentW, height: boxH))
+                    sage.setFill()
+                    UIRectFill(CGRect(x: marginX, y: y, width: contentW, height: 1.5))
+                    UIRectFill(CGRect(x: marginX, y: y + boxH - 1.5, width: contentW, height: 1.5))
+                    cAttr.draw(in: CGRect(x: marginX + 12, y: y + 12, width: contentW - 24, height: chTextH + 4))
+                    y += boxH + 20
+                }
+
+                if !epLabel.isEmpty {
+                    let numAttr = NSAttributedString(string: epLabel, attributes: [
+                        .font: font(10.5, bold: true),
+                        .foregroundColor: sage,
+                        .kern: 1.0,
+                        .paragraphStyle: leftStyle
+                    ])
+                    numAttr.draw(in: CGRect(x: marginX, y: y, width: contentW, height: 18))
+                    y += epTitle.isEmpty ? 22 : 19
+                }
 
                 if !epTitle.isEmpty {
                     let tAttr = NSAttributedString(string: epTitle, attributes: [
-                        .font: font(15.5, bold: true),
+                        .font: font(15, bold: true),
                         .foregroundColor: ink,
                         .paragraphStyle: leftStyle
                     ])

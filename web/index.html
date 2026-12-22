@@ -667,6 +667,7 @@
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
                 <strong id="batchWorkTitle">소설 목차</strong>
                 <button type="button" id="openTitleCompareBtn" style="padding:3px 9px; font-size:12px; border-radius:999px;">제목 비교·확정</button>
+                <button type="button" id="openStructureBtn" style="padding:3px 9px; font-size:12px; border-radius:999px;">AI 목차 구조 분석</button>
               </div>
               <span id="batchCountInfo" style="color:var(--text-muted); font-size:12px;"></span>
             </div>
@@ -941,6 +942,56 @@
               <input id="origOpacity" type="number" min="10" max="100" step="10" />
             </div>
           </div>
+          <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+            <div style="font-size:13px; font-weight:700; color:var(--accent); margin-bottom:10px;">PDF · DOC · TXT 출력 조판 옵션</div>
+            <div class="field-grid">
+              <div class="field">
+                <label>꺾쇠 · 따옴표 변환 (뷰어/내보내기 공통)</label>
+                <select id="quoteStyle">
+                  <option value="keep">원본 그대로 유지</option>
+                  <option value="curved">「」→“ ” / 『』→‘ ’ (한국 소설 둥근 따옴표)</option>
+                  <option value="straight">「」→" " / 『』→' ' (직선 따옴표)</option>
+                  <option value="corner">“ ” / " "→「」 · ‘ ’ / ' '→『』 (일본 꺾쇠)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>PDF 본문 정렬</label>
+                <select id="pdfAlign">
+                  <option value="justified">양쪽 정렬 (소설책 기본)</option>
+                  <option value="left">왼쪽 정렬</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label>PDF 글자 크기 (pt)</label>
+                <select id="pdfFontSize">
+                  <option value="9.5">9.5 pt (조밀)</option>
+                  <option value="10">10 pt (표준)</option>
+                  <option value="10.5">10.5 pt (여유)</option>
+                  <option value="11">11 pt (크게)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>PDF 줄 간격</label>
+                <select id="pdfLineHeight">
+                  <option value="1.55">1.55 (좁게)</option>
+                  <option value="1.7">1.7 (보통)</option>
+                  <option value="1.82">1.82 (소설 권장)</option>
+                  <option value="2.0">2.0 (넓게)</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:10px 16px; margin-top:6px; font-size:13px;">
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pdfIndent" /> 문단 첫 줄 들여쓰기</label>
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pdfPageBreak" /> 회차마다 새 페이지</label>
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pdfIncludeCover" /> 표지 포함</label>
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pdfIncludeToc" /> 목차 포함</label>
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pdfShowPageNumbers" /> 하단 페이지 번호</label>
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pdfShowChapterTitle" /> 장 제목 표시 (첫 화)</label>
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pdfChapterOnSingle" /> 단일/중간 화에도 장 제목</label>
+            </div>
+          </div>
         </div>
 
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
@@ -1055,6 +1106,55 @@
     </div>
   </div>
 
+  <!-- AI 목차 구조 분석 · 수정 모달 -->
+  <div class="modal-backdrop" id="structureModal">
+    <div class="modal-sheet" style="max-width:680px;">
+      <div class="modal-header">
+        <span class="modal-title">AI 목차 구조 분석 · 확정</span>
+        <button type="button" id="closeStructureBtn">닫기</button>
+      </div>
+      <div class="modal-body">
+        <div class="hint" style="margin-top:0; margin-bottom:10px;">
+          작품: <strong id="stWorkTitle">-</strong> (<span id="stEpCount">0</span>화)<br />
+          상태: <strong id="stCurrentStatus">미확정 (자동 규칙)</strong>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <button type="button" id="stAnalyzeBtn" class="btn-primary">AI로 전체 목차 분석</button>
+          <button type="button" id="stSaveBtn" class="btn-primary" disabled>이 구조 확정·저장</button>
+          <button type="button" id="stResetBtn" class="btn-danger" style="display:none;">규칙 기반 초기화</button>
+        </div>
+        <div id="stStatus" class="hint" style="margin:0 0 10px;">전체 목차 제목을 AI에 한 번 보내 장 구분, 장별 화수 리셋, 프롤로그·외전 제외 여부를 스스로 판단하게 합니다.</div>
+        <div id="stPlanBox" style="display:none; margin-bottom:12px;">
+          <div style="background:var(--surface-2, #F4F7F5); border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:10px; font-size:13px;">
+            <div style="margin-bottom:4px;">판단 유형: <strong id="stModeLabel">-</strong></div>
+            <div id="stReasoning" style="color:var(--text-muted); line-height:1.5;"></div>
+          </div>
+          <div style="max-height:260px; overflow:auto; border:1px solid var(--border); border-radius:10px;">
+            <table style="width:100%; border-collapse:collapse; font-size:12px;">
+              <thead>
+                <tr style="background:var(--surface-2, #F4F7F5); text-align:left; border-bottom:1px solid var(--border);">
+                  <th style="padding:6px 8px; width:38px;">#</th>
+                  <th style="padding:6px 8px;">원본 제목</th>
+                  <th style="padding:6px 8px;">장 제목(배너)</th>
+                  <th style="padding:6px 8px; width:82px;">화수 라벨</th>
+                  <th style="padding:6px 8px;">소제목</th>
+                </tr>
+              </thead>
+              <tbody id="stPreviewBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+          <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:6px;">수정 요청 · 피드백 (예: "12화는 2장 1화로 바꿔줘", "4화는 외전이니 화수에서 빼줘", "장 상관없이 1화부터 번호 매겨줘")</label>
+          <textarea id="stFeedbackInput" rows="2" placeholder="원하는 방향이나 예외 수정 사항을 적고 '피드백 반영해 다시 분석'을 누르세요." style="width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px; background:var(--surface); color:var(--text);"></textarea>
+          <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+            <button type="button" id="stReviseBtn">피드백 반영해 다시 분석</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 회차 선택 / 단일 화 형식 내보내기 모달 -->
   <div class="modal-backdrop" id="exportPickerModal">
     <div class="modal-sheet">
@@ -1075,6 +1175,11 @@
             <button type="button" id="expApplyRangeBtn" style="font-size:12px; padding:4px 9px;">범위 선택</button>
           </div>
           <div class="exp-check-grid" id="expCheckGrid"></div>
+        </div>
+        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:6px 0 10px; font-size:13px;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="expChapterToggle" /> 장 제목 표시하기 (중간 화 포함)</label>
+          <button type="button" id="expOpenStructureBtn" style="font-size:12px; padding:3px 9px; border-radius:999px;">AI 목차 구조 분석</button>
+          <span id="expStructureBadge" style="font-size:12px; color:var(--text-muted);"></span>
         </div>
         <div class="hint" id="expSelectedSummary" style="margin:0 0 12px;"></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -1284,7 +1389,18 @@
       paraGap: 12,
       padX: 24,
       indentEm: 0,
-      origOpacity: 60
+      origOpacity: 60,
+      quoteStyle: "keep",
+      pdfIndent: true,
+      pdfFontSize: 10,
+      pdfLineHeight: 1.82,
+      pdfAlign: "justified",
+      pdfPageBreak: true,
+      pdfIncludeCover: true,
+      pdfIncludeToc: false,
+      pdfShowPageNumbers: true,
+      pdfShowChapterTitle: true,
+      pdfChapterOnSingle: false
     };
 
     let cfg = loadCfg();
@@ -1728,6 +1844,27 @@
       try { return JSON.parse(localStorage.getItem(STORAGE_WORK_TITLES)) || {}; }
       catch { return {}; }
     }
+    function applyQuoteStyle(str) {
+      let s = String(str || "");
+      const mode = cfg.quoteStyle || "keep";
+      if (mode === "keep") return s;
+      if (mode === "curved") {
+        return s.replace(/「/g, "“").replace(/」/g, "”").replace(/『/g, "‘").replace(/』/g, "’");
+      }
+      if (mode === "straight") {
+        return s.replace(/「/g, '"').replace(/」/g, '"').replace(/『/g, "'").replace(/』/g, "'");
+      }
+      if (mode === "corner") {
+        s = s.replace(/“/g, "「").replace(/”/g, "」").replace(/‘/g, "『");
+        s = s.replace(/’/g, "』");
+        let dqOpen = true;
+        s = s.replace(/"/g, () => { const c = dqOpen ? "「" : "」"; dqOpen = !dqOpen; return c; });
+        let sqOpen = true;
+        s = s.replace(/(^|[\s「（(])'/g, "$1『").replace(/'/g, () => { const c = sqOpen ? "『" : "』"; sqOpen = !sqOpen; return c; });
+        return s;
+      }
+      return s;
+    }
     function normTitle(s) {
       return String(s || "").replace(/[\s\u3000]+/g, "").trim();
     }
@@ -2017,7 +2154,7 @@
         wrap.className = "para-block";
         const pKo = document.createElement("p");
         pKo.className = "para-ko";
-        pKo.textContent = ep.parasKo[i] || "";
+        pKo.textContent = applyQuoteStyle(ep.parasKo[i] || "");
         const pOrig = document.createElement("p");
         pOrig.className = "para-orig";
         pOrig.textContent = orig;
@@ -2238,15 +2375,253 @@
       toast(`총 ${batchState.episodes.length}화 확인됨 — 범위 선택 후 '선택 범위 번역 시작'을 눌러주세요.`);
     }
 
-    function buildExportText(items, workTitle) {
-      const lines = [workTitleCache[workTitle] || workTitle || "카쿠요무 번역본", ""];
-      items.forEach(ep => {
-        const tag = ep.episodeIndex ? `[${ep.episodeIndex}화] ` : "";
-        if (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) {
-          lines.push("", `==============================`, `${ep.chapterTitleKo || ep.chapterTitle}`, `==============================`, "");
+    const STRUCTURE_CACHE_KEY = "kakuyomu_work_structures_v1";
+    let workStructureCache = {};
+    try { workStructureCache = JSON.parse(localStorage.getItem(STRUCTURE_CACHE_KEY) || "{}") || {}; } catch (e) { workStructureCache = {}; }
+    function saveWorkStructures() {
+      try { localStorage.setItem(STRUCTURE_CACHE_KEY, JSON.stringify(workStructureCache)); } catch (e) {}
+    }
+    function getLockedWorkStructure(url, origWorkTitle) {
+      const wk = getWorkKey(url, origWorkTitle);
+      return (wk && workStructureCache[wk]) || (origWorkTitle && workStructureCache[origWorkTitle]) || null;
+    }
+    function setLockedWorkStructure(url, origWorkTitle, plan) {
+      const wk = getWorkKey(url, origWorkTitle);
+      if (wk) workStructureCache[wk] = plan;
+      if (origWorkTitle) workStructureCache[origWorkTitle] = plan;
+      saveWorkStructures();
+      updateExportStructureBadge();
+    }
+    function clearLockedWorkStructure(url, origWorkTitle) {
+      const wk = getWorkKey(url, origWorkTitle);
+      if (wk) delete workStructureCache[wk];
+      if (origWorkTitle) delete workStructureCache[origWorkTitle];
+      saveWorkStructures();
+      updateExportStructureBadge();
+    }
+    function updateExportStructureBadge() {
+      const badge = document.getElementById("expStructureBadge");
+      if (!badge) return;
+      const url = currentEpisode?.url || batchState.episodes[0]?.url || "";
+      const origW = batchState.workTitle || currentEpisode?.workTitle || "";
+      const plan = getLockedWorkStructure(url, origW);
+      if (plan && Array.isArray(plan.episodes) && plan.episodes.length) {
+        const modeMap = { native_chapter: "기본 장 구분", flat: "장 없음", embedded_chapter: "회차별 장 포함" };
+        badge.textContent = `AI 확정됨 (${modeMap[plan.mode] || plan.mode})`;
+        badge.style.color = "var(--accent, #3D6B56)";
+      } else {
+        badge.textContent = "자동 규칙 적용 중";
+        badge.style.color = "var(--text-muted)";
+      }
+    }
+
+    function parseJpKanjiNum(str) {
+      const s = String(str || "").trim();
+      if (/^\d+$/.test(s)) return parseInt(s, 10);
+      const map = { "〇":0,"零":0,"一":1,"二":2,"三":3,"四":4,"五":5,"六":6,"七":7,"八":8,"九":9,"壱":1,"弐":2,"参":3 };
+      if (s === "十") return 10;
+      let total = 0;
+      let cur = 0;
+      for (const ch of s) {
+        if (ch === "十") { total += (cur || 1) * 10; cur = 0; }
+        else if (ch === "百") { total += (cur || 1) * 100; cur = 0; }
+        else if (ch in map) { cur = map[ch]; }
+        else return NaN;
+      }
+      total += cur;
+      return total > 0 ? total : NaN;
+    }
+
+    function isExtraEpisodeTitle(str) {
+      const s = String(str || "").trim();
+      if (!s) return false;
+      return /^(?:【)?(?:番外編?|外伝|閑話|幕間|おまけ|特典|SS|ＳＳ|あとがき|プロローグ|エピローグ|序章|終章|番外|번외편?|외전|한화|막간|후기|프롤로그|에필로그|서장|종장|特別編|특별편|IF|ＩＦ)/i.test(s)
+        || /^『?(?:はじまり|プロローグ|エピローグ|おわり|終わり|幕間|閑話|番外|外伝|시작|프롤로그|에필로그|끝)』?$/.test(s);
+    }
+
+    function isBareEpisodeLabel(str) {
+      const s = String(str || "").trim();
+      if (!s) return true;
+      return /^(?:第?\s*[0-9一二三四五六七八九十百]+\s*[話回]|제\s*\d+\s*화|\d+\s*화|Episode\s*\d+|その\s*[0-9一二三四五六七八九十百]+|그\s*\d+\s*화?)$/i.test(s);
+    }
+
+    // 예: "一章『潮の匂いが届かない』 その一", "第2章「タイトル」その3", "1장 『바다 냄새가 닿지 않는』 그 1"
+    function parseEmbeddedChapterTitle(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return null;
+      const re = /^(?:第\s*|제\s*)?([0-9一二三四五六七八九十百]+)\s*[章장]\s*(?:[・·:\-\s]*)?(?:[『「“"']([^』」”"']+)[』」”"']|([^\s]+(?:\s+[^\s]+){0,5}))(?:\s*(?:その\s*|그\s*|第\s*|제\s*)?([0-9一二三四五六七八九十百]+)\s*[話回화]?)?\s*(.*)$/;
+      const m = s.match(re);
+      if (!m) return null;
+      const chNum = parseJpKanjiNum(m[1]);
+      if (!Number.isFinite(chNum)) return null;
+      const chName = (m[2] || m[3] || "").trim();
+      if (!chName) return null;
+      const subNum = m[4] ? parseJpKanjiNum(m[4]) : NaN;
+      const tail = (m[5] || "").trim();
+      return {
+        chNum,
+        chLabel: `제${chNum}장`,
+        chName,
+        fullChapterTitle: `제${chNum}장 · ${chName}`,
+        subNum: Number.isFinite(subNum) ? subNum : null,
+        tail
+      };
+    }
+
+    function resolveEpisodeDisplayMeta(items, bookTitle) {
+      const isSingle = items.length === 1;
+      const showChFirst = cfg.pdfShowChapterTitle !== false;
+      const forceChAll = Boolean(cfg.pdfChapterOnSingle);
+      const bookNorm = normTitle(bookTitle);
+      const firstUrl = (items[0] && items[0].url) || "";
+      const firstWork = (items[0] && items[0].workTitle) || batchState.workTitle || "";
+      const lockedPlan = getLockedWorkStructure(firstUrl, firstWork);
+
+      if (lockedPlan && Array.isArray(lockedPlan.episodes) && lockedPlan.episodes.length) {
+        const byUrl = new Map();
+        const byIdx = new Map();
+        const byOrig = new Map();
+        lockedPlan.episodes.forEach(p => {
+          if (p.url) byUrl.set(normalizeEpUrl(p.url), p);
+          if (p.idx) byIdx.set(Number(p.idx), p);
+          if (p.origTitle) byOrig.set(normTitle(p.origTitle), p);
+        });
+        let prevPlanCh = "";
+        return items.map((ep, i) => {
+          const globalNum = ep.episodeIndex || (i + 1);
+          const urlKey = ep.url ? normalizeEpUrl(ep.url) : "";
+          const match = (urlKey && byUrl.get(urlKey))
+            || byIdx.get(Number(globalNum))
+            || (ep.titleOrig && byOrig.get(normTitle(ep.titleOrig)));
+          if (match) {
+            const chTitle = String(match.chapterTitle || match.chapterBanner || "").trim();
+            const isStart = Boolean(match.chapterBanner) || (Boolean(chTitle) && chTitle !== prevPlanCh);
+            if (chTitle) prevPlanCh = chTitle;
+            let banner = "";
+            if (chTitle) {
+              if (isSingle ? forceChAll : (showChFirst && (isStart || forceChAll))) {
+                banner = String(match.chapterBanner || chTitle).trim();
+              }
+            }
+            const rawSub = String(match.displayTitle ?? "").trim();
+            const cleanSub = (bookNorm && rawSub && normTitle(rawSub) === bookNorm) ? "" : rawSub;
+            return {
+              globalNum,
+              epLabel: String(match.epLabel ?? `제 ${globalNum} 화`).trim(),
+              displayTitle: cleanSub,
+              chapterBanner: banner,
+              isSameAsWork: !cleanSub
+            };
+          }
+          // Fallback for any newly added episode beyond locked plan
+          const rawSubtitle = String(ep.titleKo || ep.titleOrig || "").trim();
+          const isSame = (ep.workTitle && ep.titleOrig && normTitle(ep.workTitle) === normTitle(ep.titleOrig))
+            || (bookNorm && rawSubtitle && normTitle(rawSubtitle) === bookNorm);
+          return {
+            globalNum,
+            epLabel: `제 ${globalNum} 화`,
+            displayTitle: isSame ? "" : rawSubtitle,
+            chapterBanner: "",
+            isSameAsWork: isSame
+          };
+        });
+      }
+
+      const hasNativeChapter = items.some(ep => Boolean((ep.chapterTitleKo || ep.chapterTitle || "").trim()));
+      const embeddedList = items.map(ep => {
+        const ko = parseEmbeddedChapterTitle(ep.titleKo || "");
+        const orig = parseEmbeddedChapterTitle(ep.titleOrig || "");
+        if (ko && orig) {
+          return {
+            chNum: orig.chNum || ko.chNum,
+            chLabel: `제${orig.chNum || ko.chNum}장`,
+            chName: ko.chName || orig.chName,
+            fullChapterTitle: `제${orig.chNum || ko.chNum}장 · ${ko.chName || orig.chName}`,
+            subNum: Number.isFinite(orig.subNum) ? orig.subNum : ko.subNum,
+            tail: ko.tail || ""
+          };
         }
-        lines.push(`${tag}${ep.titleKo || ep.titleOrig || ""}`, "");
-        lines.push(...(ep.parasKo || []));
+        return ko || orig || null;
+      });
+      const embeddedCount = embeddedList.filter(Boolean).length;
+      const useEmbeddedMode = !hasNativeChapter && (embeddedCount >= 2 || (isSingle && embeddedCount === 1));
+
+      let prevChapterKey = "";
+      const chCounters = {};
+
+      return items.map((ep, i) => {
+        const globalNum = ep.episodeIndex || (i + 1);
+        const origT = String(ep.titleOrig || "").trim();
+        const koT = String(ep.titleKo || "").trim();
+        const rawSubtitle = koT || origT || "";
+        const isSameAsWork = (ep.workTitle && origT && normTitle(ep.workTitle) === normTitle(origT))
+          || (bookNorm && rawSubtitle && normTitle(rawSubtitle) === bookNorm)
+          || (bookNorm && origT && normTitle(origT) === bookNorm);
+
+        let epLabel = `제 ${globalNum} 화`;
+        let displayTitle = isSameAsWork ? "" : rawSubtitle;
+        let chapterBanner = "";
+
+        if (useEmbeddedMode) {
+          const emb = embeddedList[i];
+          if (emb) {
+            const chKey = `emb:${emb.chNum}:${normTitle(emb.chName)}`;
+            const isFirstInCh = chKey !== prevChapterKey;
+            prevChapterKey = chKey;
+            const cnt = (chCounters[emb.chNum] || 0) + 1;
+            const sub = Number.isFinite(emb.subNum) ? emb.subNum : cnt;
+            chCounters[emb.chNum] = Math.max(chCounters[emb.chNum] || 0, sub);
+            epLabel = `${emb.chNum}장 ${sub}화`;
+            displayTitle = (emb.tail && !isBareEpisodeLabel(emb.tail) && !isSameAsWork) ? emb.tail : "";
+            if (isSingle ? forceChAll : (showChFirst && (isFirstInCh || forceChAll))) {
+              chapterBanner = emb.fullChapterTitle;
+            }
+          } else {
+            const extraFlag = isExtraEpisodeTitle(origT) || isExtraEpisodeTitle(koT);
+            epLabel = extraFlag ? "외전 · 특별편" : "";
+            displayTitle = isSameAsWork ? "" : rawSubtitle;
+            if (/はじまり|プロローグ|프롤로그|序章|서장/.test(origT + " " + koT)) epLabel = "프롤로그";
+            else if (/エピローグ|에필로그|終章|종장/.test(origT + " " + koT)) epLabel = "에필로그";
+            else if (/あとがき|후기/.test(origT + " " + koT)) epLabel = "작가 후기";
+          }
+        } else if (hasNativeChapter) {
+          const chTitle = (ep.chapterTitleKo || ep.chapterTitle || "").trim();
+          const chKey = chTitle ? `nat:${normTitle(chTitle)}` : "";
+          const isFirstInCh = Boolean(chTitle) && (Boolean(ep.isFirstInChapter) || chKey !== prevChapterKey);
+          prevChapterKey = chKey;
+          epLabel = `제 ${globalNum} 화`;
+          displayTitle = (isSameAsWork || isBareEpisodeLabel(displayTitle)) ? "" : displayTitle;
+          if (chTitle && (isSingle ? forceChAll : (showChFirst && (isFirstInCh || forceChAll)))) {
+            chapterBanner = chTitle;
+          }
+        } else {
+          epLabel = `제 ${globalNum} 화`;
+          displayTitle = (isSameAsWork || isBareEpisodeLabel(displayTitle)) ? "" : displayTitle;
+        }
+
+        return {
+          globalNum,
+          epLabel,
+          displayTitle,
+          chapterBanner,
+          isSameAsWork
+        };
+      });
+    }
+
+    function buildExportText(items, workTitle) {
+      const firstUrl = (items[0] && items[0].url) || "";
+      const bookTitle = getLockedWorkTitle(firstUrl, workTitle) || workTitleCache[workTitle] || workTitle || "카쿠요무 번역본";
+      const metas = resolveEpisodeDisplayMeta(items, bookTitle);
+      const lines = [bookTitle, ""];
+      items.forEach((ep, i) => {
+        const m = metas[i];
+        if (m.chapterBanner) {
+          lines.push("", `==============================`, `   ${m.chapterBanner}`, `==============================`, "");
+        }
+        const head = [m.epLabel, m.displayTitle].filter(Boolean).join(" — ");
+        if (head) lines.push(head, "");
+        lines.push(...(ep.parasKo || []).map(p => applyQuoteStyle(p)));
         lines.push("", "");
       });
       return lines.join("\n");
@@ -2260,43 +2635,42 @@
         ? `총 ${items.length}화 수록`
         : (items[0]?.episodeIndex ? `${items[0].episodeIndex}화` : "1화 수록");
       const todayStr = new Date().toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" });
+      const metas = resolveEpisodeDisplayMeta(items, bookTitle);
 
-      let body = `
+      let body = "";
+      if (cfg.pdfIncludeCover !== false) {
+        body += `
         <section class="cover">
           <div class="cover-eyebrow">카쿠요무 번역본</div>
           <h1 class="cover-title">${esc(bookTitle)}</h1>
           <div class="cover-rule"></div>
           <div class="cover-meta">${esc(epRange)} · ${esc(todayStr)}</div>
         </section>`;
+      }
 
-      if (items.length > 1) {
+      if (Boolean(cfg.pdfIncludeToc) && items.length > 1) {
         body += `<br clear="all" style="page-break-before:always; mso-break-type:section-break;" />`;
         body += `<section class="toc"><h2 class="toc-title">목 차</h2><ol>`;
         items.forEach((ep, i) => {
-          const num = ep.episodeIndex || (i + 1);
-          const epT = (ep.workTitle && ep.titleOrig && normTitle(ep.workTitle) === normTitle(ep.titleOrig))
-            ? `${num}화`
-            : `${num}화  ${ep.titleKo || ep.titleOrig || ""}`;
+          const m = metas[i];
+          const epT = [m.epLabel, m.displayTitle].filter(Boolean).join("  ") || `${m.globalNum}화`;
           body += `<li><a href="#ep-${i + 1}">${esc(epT)}</a></li>`;
         });
         body += `</ol></section>`;
       }
 
       items.forEach((ep, i) => {
-        const num = ep.episodeIndex || (i + 1);
-        const epTitleRaw = (ep.workTitle && ep.titleOrig && normTitle(ep.workTitle) === normTitle(ep.titleOrig))
-          ? bookTitle
-          : (ep.titleKo || ep.titleOrig || "");
-        body += `<br clear="all" style="page-break-before:always; mso-break-type:section-break;" />`;
+        const m = metas[i];
+        if ((cfg.pdfPageBreak !== false || i === 0) && body.length > 0) body += `<br clear="all" style="page-break-before:always; mso-break-type:section-break;" />`;
         body += `<article class="episode" id="ep-${i + 1}">`;
-        if (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) {
-          body += `<div class="chapter-badge">${esc(ep.chapterTitleKo || ep.chapterTitle)}</div>`;
+        if (m.chapterBanner) {
+          body += `<div class="chapter-badge" style="text-align:center; font-size:15pt; font-weight:700; color:#3D6B56; border-top:1.5px solid #3D6B56; border-bottom:1.5px solid #3D6B56; padding:10px 8px; margin:0 0 22px; background:#F4F7F5;">${esc(m.chapterBanner)}</div>`;
         }
-        body += `<div class="ep-num-line">제 ${num} 화</div>`;
-        body += `<h2 class="ep-title">${esc(epTitleRaw)}</h2>`;
+        if (m.epLabel) body += `<div class="ep-num-line">${esc(m.epLabel)}</div>`;
+        if (m.displayTitle) body += `<h2 class="ep-title">${esc(m.displayTitle)}</h2>`;
         const koList = ep.parasKo || [];
         koList.forEach(p => {
-          const t = String(p || "").trim();
+          const t = applyQuoteStyle(String(p || "").trim());
           if (!t) {
             body += `<div class="para-gap">&nbsp;</div>`;
             return;
@@ -2432,11 +2806,11 @@
     }
     p.para {
       margin: 0 0 7pt;
-      text-align: justify;
-      text-indent: 1em;
+      text-align: ${cfg.pdfAlign === "left" ? "left" : "justify"};
+      text-indent: ${cfg.pdfIndent !== false ? "1em" : "0"};
       font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-      font-size: 10pt;
-      line-height: 1.82;
+      font-size: ${Number(cfg.pdfFontSize) || 10}pt;
+      line-height: ${Number(cfg.pdfLineHeight) || 1.82};
       orphans: 3;
       widows: 3;
     }
@@ -2728,6 +3102,17 @@
       document.getElementById("padX").value = cfg.padX;
       document.getElementById("indentEm").value = cfg.indentEm;
       document.getElementById("origOpacity").value = cfg.origOpacity;
+      document.getElementById("quoteStyle").value = cfg.quoteStyle || "keep";
+      document.getElementById("pdfAlign").value = cfg.pdfAlign || "justified";
+      document.getElementById("pdfFontSize").value = String(cfg.pdfFontSize || 10);
+      document.getElementById("pdfLineHeight").value = String(cfg.pdfLineHeight || 1.82);
+      document.getElementById("pdfIndent").checked = cfg.pdfIndent !== false;
+      document.getElementById("pdfPageBreak").checked = cfg.pdfPageBreak !== false;
+      document.getElementById("pdfIncludeCover").checked = cfg.pdfIncludeCover !== false;
+      document.getElementById("pdfIncludeToc").checked = cfg.pdfIncludeToc !== false;
+      document.getElementById("pdfShowPageNumbers").checked = cfg.pdfShowPageNumbers !== false;
+      document.getElementById("pdfShowChapterTitle").checked = cfg.pdfShowChapterTitle !== false;
+      document.getElementById("pdfChapterOnSingle").checked = Boolean(cfg.pdfChapterOnSingle);
       syncProviderPanels();
       updateKeyCountBadge();
       document.getElementById("settingsModal").classList.add("open");
@@ -2779,11 +3164,23 @@
         paraGap: Number(document.getElementById("paraGap").value) || 12,
         padX: Number(document.getElementById("padX").value) || 24,
         indentEm: Number(document.getElementById("indentEm").value) || 0,
-        origOpacity: Number(document.getElementById("origOpacity").value) || 60
+        origOpacity: Number(document.getElementById("origOpacity").value) || 60,
+        quoteStyle: document.getElementById("quoteStyle").value || "keep",
+        pdfAlign: document.getElementById("pdfAlign").value || "justified",
+        pdfFontSize: Number(document.getElementById("pdfFontSize").value) || 10,
+        pdfLineHeight: Number(document.getElementById("pdfLineHeight").value) || 1.82,
+        pdfIndent: document.getElementById("pdfIndent").checked,
+        pdfPageBreak: document.getElementById("pdfPageBreak").checked,
+        pdfIncludeCover: document.getElementById("pdfIncludeCover").checked,
+        pdfIncludeToc: document.getElementById("pdfIncludeToc").checked,
+        pdfShowPageNumbers: document.getElementById("pdfShowPageNumbers").checked,
+        pdfShowChapterTitle: document.getElementById("pdfShowChapterTitle").checked,
+        pdfChapterOnSingle: document.getElementById("pdfChapterOnSingle").checked
       };
       saveCfg();
       applyTheme();
       updateQuotaPill();
+      if (currentEpisode) renderEpisode(currentEpisode);
       document.getElementById("settingsModal").classList.remove("open");
       toast("설정을 저장했습니다.");
     });
@@ -3096,19 +3493,28 @@
         ? `총 ${items.length}화 수록`
         : (items[0]?.episodeIndex ? `${items[0].episodeIndex}화` : "1화 수록");
       const dateStr = new Date().toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" });
+      const metas = resolveEpisodeDisplayMeta(items, bookTitle);
       const episodes = items.map((ep, i) => {
-        const num = ep.episodeIndex || (i + 1);
-        const epTitle = (ep.workTitle && ep.titleOrig && normTitle(ep.workTitle) === normTitle(ep.titleOrig))
-          ? bookTitle
-          : (ep.titleKo || ep.titleOrig || "");
+        const m = metas[i];
         return {
-          num,
-          chapterTitle: (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) ? (ep.chapterTitleKo || ep.chapterTitle) : "",
-          title: epTitle,
-          paras: Array.isArray(ep.parasKo) ? ep.parasKo.map(p => String(p || "")) : []
+          num: m.globalNum,
+          epLabel: m.epLabel,
+          chapterTitle: m.chapterBanner,
+          title: m.displayTitle,
+          paras: Array.isArray(ep.parasKo) ? ep.parasKo.map(p => applyQuoteStyle(String(p || ""))) : []
         };
       });
-      return { title: bookTitle, epRange, dateStr, episodes };
+      const options = {
+        indent: cfg.pdfIndent !== false,
+        fontSize: Number(cfg.pdfFontSize) || 10,
+        lineHeight: Number(cfg.pdfLineHeight) || 1.82,
+        align: cfg.pdfAlign || "justified",
+        pageBreak: cfg.pdfPageBreak !== false,
+        includeCover: cfg.pdfIncludeCover !== false,
+        includeToc: Boolean(cfg.pdfIncludeToc),
+        showPageNumbers: cfg.pdfShowPageNumbers !== false
+      };
+      return { title: bookTitle, epRange, dateStr, episodes, options };
     }
 
     function getSafeExportBase() {
@@ -3438,6 +3844,9 @@
         controls.style.display = "block";
         renderExpCheckGrid();
       }
+      const chTog = document.getElementById("expChapterToggle");
+      if (chTog) chTog.checked = Boolean(cfg.pdfChapterOnSingle);
+      updateExportStructureBadge();
       updateExpSummary();
       document.getElementById("exportPickerModal").classList.add("open");
     }
@@ -3477,6 +3886,10 @@
     }
 
     document.getElementById("openExportPickerBtn").addEventListener("click", () => openExportPicker("multi"));
+    document.getElementById("expChapterToggle")?.addEventListener("change", (e) => {
+      cfg.pdfChapterOnSingle = Boolean(e.target.checked);
+      saveCfg();
+    });
     document.getElementById("closeExpPickerBtn").addEventListener("click", () => {
       document.getElementById("exportPickerModal").classList.remove("open");
     });
@@ -3522,6 +3935,219 @@
       document.getElementById("exportPickerModal").classList.remove("open");
       runExportForItems(items, "pdf");
     });
-</script>
+
+    // ===== AI 목차 구조 분석 · 확정 · 피드백 재분석 =====
+    let stContext = { url: "", origTitle: "", episodes: [], draftPlan: null };
+
+    function getStructureSourceEpisodes() {
+      if (batchState.episodes && batchState.episodes.length) {
+        return batchState.episodes.map((ep, i) => ({
+          idx: ep.episodeIndex || ep.globalIndex || (i + 1),
+          url: ep.url || "",
+          chapterTitle: ep.chapterTitle || "",
+          titleOrig: ep.title || ep.titleOrig || "",
+          titleKo: ep.titleKo || ""
+        }));
+      }
+      const saved = getAllSavedForCurrentWork();
+      return saved.map((ep, i) => ({
+        idx: ep.episodeIndex || (i + 1),
+        url: ep.url || "",
+        chapterTitle: ep.chapterTitle || "",
+        titleOrig: ep.titleOrig || ep.title || "",
+        titleKo: ep.titleKo || ""
+      }));
+    }
+
+    function modeLabelKo(mode) {
+      if (mode === "native_chapter") return "기본 장 구분 (화 단위 유지 + 장 시작 배너)";
+      if (mode === "embedded_chapter") return "회차별 장 포함 (장별 1화부터 리셋 + 외전 분리)";
+      return "장 구분 없음 (화 단위)";
+    }
+
+    function renderStructurePlanPreview(plan) {
+      const box = document.getElementById("stPlanBox");
+      const modeEl = document.getElementById("stModeLabel");
+      const reasonEl = document.getElementById("stReasoning");
+      const tbody = document.getElementById("stPreviewBody");
+      const saveBtn = document.getElementById("stSaveBtn");
+      if (!plan || !Array.isArray(plan.episodes) || !plan.episodes.length) {
+        box.style.display = "none";
+        saveBtn.disabled = true;
+        return;
+      }
+      box.style.display = "block";
+      saveBtn.disabled = false;
+      modeEl.textContent = modeLabelKo(plan.mode);
+      reasonEl.textContent = plan.reasoning || "";
+      const escS = s => String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+      tbody.innerHTML = plan.episodes.map(p => {
+        const chCell = p.chapterBanner
+          ? `<span style="color:#3D6B56; font-weight:700;">★ ${escS(p.chapterBanner)}</span>`
+          : (p.chapterTitle ? `<span style="color:var(--text-muted); font-size:11px;">(${escS(p.chapterTitle)})</span>` : "");
+        const roleStyle = p.role && p.role !== "main" ? "color:#9A6B20; font-weight:600;" : "";
+        return `<tr style="border-bottom:1px solid var(--border);">
+          <td style="padding:5px 8px; color:var(--text-muted);">${escS(p.idx)}</td>
+          <td style="padding:5px 8px;">${escS(p.origTitle || "")}</td>
+          <td style="padding:5px 8px;">${chCell}</td>
+          <td style="padding:5px 8px; ${roleStyle}">${escS(p.epLabel || "")}</td>
+          <td style="padding:5px 8px;">${escS(p.displayTitle || "")}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    function openStructureModal() {
+      const eps = getStructureSourceEpisodes();
+      if (!eps.length) return toast("먼저 소설 목차나 번역된 회차를 불러와 주세요.");
+      const orig = (batchState.workTitle || currentEpisode?.workTitle || "").trim() || "소설";
+      const url = currentEpisode?.url || eps[0]?.url || document.getElementById("urlInput").value.trim();
+      const locked = getLockedWorkStructure(url, orig);
+      stContext = { url, origTitle: orig, episodes: eps, draftPlan: locked || null };
+      document.getElementById("stWorkTitle").textContent = orig;
+      document.getElementById("stEpCount").textContent = String(eps.length);
+      document.getElementById("stCurrentStatus").textContent = locked ? `AI 확정됨 (${modeLabelKo(locked.mode)})` : "미확정 (자동 규칙)";
+      document.getElementById("stResetBtn").style.display = locked ? "inline-flex" : "none";
+      document.getElementById("stFeedbackInput").value = "";
+      document.getElementById("stStatus").textContent = locked
+        ? "저장된 AI 목차 구조를 불러왔습니다. 수정 사항이 있다면 아래 피드백 칸에 적고 다시 분석하세요."
+        : "'AI로 전체 목차 분석'을 누르면 Gemini가 전체 제목 흐름을 보고 장 구분·화수 리셋·프롤로그/외전 예외를 판단합니다.";
+      renderStructurePlanPreview(locked);
+      document.getElementById("structureModal").classList.add("open");
+    }
+
+    function extractJsonObject(rawText) {
+      let t = String(rawText || "").trim();
+      const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      if (fence) t = fence[1].trim();
+      const first = t.indexOf("{");
+      const last = t.lastIndexOf("}");
+      if (first !== -1 && last > first) t = t.slice(first, last + 1);
+      return JSON.parse(t);
+    }
+
+    async function runAiStructureAnalysis(feedbackText = "") {
+      const eps = stContext.episodes;
+      if (!eps.length) return toast("분석할 목차가 없습니다.");
+      const statusEl = document.getElementById("stStatus");
+      const analyzeBtn = document.getElementById("stAnalyzeBtn");
+      const reviseBtn = document.getElementById("stReviseBtn");
+      analyzeBtn.disabled = true;
+      reviseBtn.disabled = true;
+      statusEl.textContent = feedbackText
+        ? "피드백을 반영해 Gemini가 목차 구조를 다시 정리 중입니다..."
+        : `Gemini가 전체 ${eps.length}화 목차를 읽고 구조를 분석 중입니다...`;
+
+      try {
+        const tocLines = eps.map(ep => {
+          const chPart = ep.chapterTitle ? ` | 카쿠요무장:${ep.chapterTitle}` : "";
+          const koPart = ep.titleKo ? ` | 한국어:${ep.titleKo}` : "";
+          return `${ep.idx}. ${ep.titleOrig}${chPart}${koPart}`;
+        }).join("\n");
+
+        const sys = `당신은 웹소설 전자책/PDF 편집장입니다.
+작품 제목과 전체 목차 목록을 보고 한국 독자가 가장 읽기 편한 장/화수 표기 구조를 설계해 순수 JSON으로만 응답하세요.
+
+반드시 지킬 규칙:
+1. mode는 다음 셋 중 하나:
+   - "native_chapter": 카쿠요무 기본 장 구분이 있고 각 장 안에 여러 화가 묶인 경우. 화수는 장과 무관하게 전역 화 단위("제 1 화", "제 2 화"...) 유지.
+   - "flat": 장 구분이 없는 경우. 화수는 전역 화 단위("제 1 화", "제 2 화"...).
+   - "embedded_chapter": 각 화 제목 자체에 장 제목이 반복 포함된 경우(예: 一章『...』 その一). 장이 바뀔 때마다 화수를 1화부터 다시 시작("1장 1화", "1장 2화", ..., "2장 1화").
+2. 작품 제목이 화 제목에 그대로 중복되어 있거나, 단순 번호("第2話", "その一")뿐이면 displayTitle은 ""로 비워 두세요.
+3. 프롤로그(예: 『はじまり』, プロローグ, 序章), 에필로그, 외전(番外編, 外伝, 閑話, 幕間, SS, おまけ, 작가 후기, 자유 제목 외전 등)은 role을 "prologue"/"epilogue"/"extra"/"afterword"로 구분하고 **본편 화수 카운터에서 반드시 제외**하세요.
+4. chapterTitle은 해당 화가 속한 한국어 장 제목(모든 소속 화에 기입해 중간 화 단일 저장 토글에 활용).
+5. chapterBanner는 **각 장이 시작하는 첫 화에만** 한국어 장 제목(예: "제1장 · 바다 냄새가 닿지 않는" 또는 번역된 장 제목)을 기입하고, 같은 장의 나머지 화는 ""로 비워 두세요.
+6. 한국어 장 제목과 소제목은 자연스럽게 번역하세요.
+7. 마크다운 설명 없이 아래 JSON 스키마만 출력하세요:
+{
+  "mode": "native_chapter" | "flat" | "embedded_chapter",
+  "reasoning": "한국어 1~2문장으로 판단 이유",
+  "episodes": [
+    {
+      "idx": 1,
+      "role": "main" | "prologue" | "epilogue" | "extra" | "afterword",
+      "chapterTitle": "소속 장 제목 또는 빈문자열",
+      "chapterBanner": "장 시작 첫 화에만 채울 배너 제목 또는 빈문자열",
+      "epLabel": "예: 제 1 화, 1장 1화, 2장 1화, 프롤로그, 외전, 작가 후기",
+      "displayTitle": "중복 작품명/장 접두사/단순 번호를 뺀 소제목 또는 빈문자열"
+    }
+  ]
+}`;
+
+        let userMsg = `작품 원제: ${stContext.origTitle}\n총 화수: ${eps.length}화\n\n[목차 목록]\n${tocLines}`;
+        if (feedbackText && stContext.draftPlan) {
+          userMsg += `\n\n[이전 판단 결과]\n${JSON.stringify({ mode: stContext.draftPlan.mode, reasoning: stContext.draftPlan.reasoning, episodes: stContext.draftPlan.episodes.slice(0, 120) })}\n\n[사용자 수정 요청]\n${feedbackText}\n위 수정 요청을 최우선으로 반영해 전체 ${eps.length}화 JSON을 다시 출력하세요.`;
+        }
+
+        const raw = await callAI(sys, userMsg);
+        const parsed = extractJsonObject(raw);
+        if (!parsed || !Array.isArray(parsed.episodes) || !parsed.episodes.length) {
+          throw new Error("AI 응답에서 episodes 배열을 찾지 못했습니다.");
+        }
+
+        // Map original url/origTitle back onto each entry for rock-solid matching
+        const byIdx = new Map(eps.map(e => [Number(e.idx), e]));
+        const normalizedEpisodes = parsed.episodes.map((item, i) => {
+          const idxNum = Number(item.idx) || (i + 1);
+          const origEp = byIdx.get(idxNum) || eps[i] || {};
+          return {
+            idx: idxNum,
+            url: origEp.url || "",
+            origTitle: origEp.titleOrig || "",
+            role: String(item.role || "main"),
+            chapterTitle: String(item.chapterTitle || item.chapterBanner || "").trim(),
+            chapterBanner: String(item.chapterBanner || "").trim(),
+            epLabel: String(item.epLabel || "").trim(),
+            displayTitle: String(item.displayTitle || "").trim()
+          };
+        });
+
+        const finalPlan = {
+          mode: ["native_chapter", "flat", "embedded_chapter"].includes(parsed.mode) ? parsed.mode : "flat",
+          reasoning: String(parsed.reasoning || ""),
+          updatedAt: Date.now(),
+          episodes: normalizedEpisodes
+        };
+        stContext.draftPlan = finalPlan;
+        renderStructurePlanPreview(finalPlan);
+        statusEl.textContent = "분석이 완료되었습니다! 아래 표를 확인하고 괜찮으면 '이 구조 확정·저장'을 눌러주세요.";
+      } catch (e) {
+        statusEl.textContent = `분석 실패: ${e.message || e}`;
+        toast(`목차 분석 실패: ${e.message || e}`);
+      } finally {
+        analyzeBtn.disabled = false;
+        reviseBtn.disabled = false;
+      }
+    }
+
+    document.getElementById("openStructureBtn")?.addEventListener("click", openStructureModal);
+    document.getElementById("expOpenStructureBtn")?.addEventListener("click", openStructureModal);
+    document.getElementById("closeStructureBtn")?.addEventListener("click", () => {
+      document.getElementById("structureModal").classList.remove("open");
+    });
+    document.getElementById("stAnalyzeBtn")?.addEventListener("click", () => runAiStructureAnalysis(""));
+    document.getElementById("stReviseBtn")?.addEventListener("click", () => {
+      const fb = document.getElementById("stFeedbackInput").value.trim();
+      if (!fb) return toast("수정 요청이나 피드백을 먼저 입력해 주세요.");
+      runAiStructureAnalysis(fb);
+    });
+    document.getElementById("stSaveBtn")?.addEventListener("click", () => {
+      if (!stContext.draftPlan) return toast("먼저 AI 분석을 실행해 주세요.");
+      setLockedWorkStructure(stContext.url, stContext.origTitle, stContext.draftPlan);
+      document.getElementById("stCurrentStatus").textContent = `AI 확정됨 (${modeLabelKo(stContext.draftPlan.mode)})`;
+      document.getElementById("stResetBtn").style.display = "inline-flex";
+      toast("AI 목차 구조가 저장되었습니다. 앞으로 모든 출력(PDF/DOC/TXT)에 적용됩니다.");
+      document.getElementById("structureModal").classList.remove("open");
+    });
+    document.getElementById("stResetBtn")?.addEventListener("click", () => {
+      clearLockedWorkStructure(stContext.url, stContext.origTitle);
+      stContext.draftPlan = null;
+      document.getElementById("stCurrentStatus").textContent = "미확정 (자동 규칙)";
+      document.getElementById("stResetBtn").style.display = "none";
+      renderStructurePlanPreview(null);
+      document.getElementById("stStatus").textContent = "초기화되었습니다. 이제 기본 자동 규칙이 적용됩니다.";
+      toast("AI 목차 구조를 초기화했습니다.");
+    });
+
+  </script>
 </body>
 </html>
