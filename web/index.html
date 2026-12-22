@@ -511,6 +511,27 @@
       line-height: 1.5;
       margin-bottom: 8px;
     }
+    .exp-check-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+      padding: 6px 2px;
+      margin: 8px 0 12px;
+    }
+    .exp-check-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .exp-check-item input { margin: 0; }
     .ep-chip.active {
       outline: 2px solid var(--accent);
       outline-offset: 1px;
@@ -656,10 +677,11 @@
               <button id="batchStopBtn" type="button" class="btn-danger" disabled>중단</button>
             </div>
             <div class="batch-row" style="margin-bottom:0;">
-              <span style="color:var(--text-muted); font-size:12px;">내보내기:</span>
+              <span style="color:var(--text-muted); font-size:12px;">전체 화 내보내기:</span>
               <button id="exportTxtBtn" type="button" disabled>TXT</button>
-              <button id="exportDocBtn" type="button" disabled>DOC (Word/한글 호환)</button>
-              <button id="exportPdfBtn" type="button" disabled>PDF 인쇄 저장</button>
+              <button id="exportDocBtn" type="button" disabled>DOC</button>
+              <button id="exportPdfBtn" type="button" disabled>PDF</button>
+              <button id="openExportPickerBtn" type="button" disabled style="margin-left:4px;">회차 선택 내보내기</button>
             </div>
             <div class="batch-toc-grid" id="batchTocGrid"></div>
             <div class="hint" style="margin-top:6px;">
@@ -1028,6 +1050,37 @@
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" id="exportShareAgainBtn" class="btn-primary">파일에 저장 / 공유 열기</button>
           <button type="button" id="exportCopyBtn">전체 텍스트 복사</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 회차 선택 / 단일 화 형식 내보내기 모달 -->
+  <div class="modal-backdrop" id="exportPickerModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <span class="modal-title" id="expPickerTitle">내보내기</span>
+        <button type="button" id="closeExpPickerBtn">닫기</button>
+      </div>
+      <div class="modal-body">
+        <div id="expPickerControls">
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+            <button type="button" id="expSelectAllDoneBtn" style="font-size:12px; padding:4px 9px;">저장된 화 전체</button>
+            <button type="button" id="expSelectCurrentBtn" style="font-size:12px; padding:4px 9px;">현재 화만</button>
+            <button type="button" id="expClearAllBtn" style="font-size:12px; padding:4px 9px;">전체 해제</button>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:6px; font-size:13px;">
+            <label>시작 화 <input id="expRangeStart" type="number" min="1" value="1" style="width:62px; padding:4px 6px; font-size:13px;" /></label>
+            <label>끝 화 <input id="expRangeEnd" type="number" min="1" value="1" style="width:62px; padding:4px 6px; font-size:13px;" /></label>
+            <button type="button" id="expApplyRangeBtn" style="font-size:12px; padding:4px 9px;">범위 선택</button>
+          </div>
+          <div class="exp-check-grid" id="expCheckGrid"></div>
+        </div>
+        <div class="hint" id="expSelectedSummary" style="margin:0 0 12px;"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="expDoTxtBtn" class="btn-primary">TXT 저장</button>
+          <button type="button" id="expDoDocBtn" class="btn-primary">DOC 저장 (Word/한글)</button>
+          <button type="button" id="expDoPdfBtn" class="btn-primary">PDF 인쇄 · 저장</button>
         </div>
       </div>
     </div>
@@ -2107,9 +2160,11 @@
       const eTxt = document.getElementById("exportTxtBtn");
       const eDoc = document.getElementById("exportDocBtn");
       const ePdf = document.getElementById("exportPdfBtn");
+      const ePick = document.getElementById("openExportPickerBtn");
       if (eTxt) eTxt.disabled = !anySaved;
       if (eDoc) eDoc.disabled = !anySaved;
       if (ePdf) ePdf.disabled = !anySaved;
+      if (ePick) ePick.disabled = !anySaved;
       if (!batchState.episodes.length) {
         grid.innerHTML = "";
         return;
@@ -2633,32 +2688,8 @@
       document.getElementById("toggleOrigBtn").textContent = on ? "원문 닫기" : "원문 대조";
     });
     document.getElementById("downloadBtn").addEventListener("click", () => {
-      if (!currentEpisode) return;
-      const lines = [];
-      if (currentEpisode.workTitle) lines.push(currentEpisode.workTitle);
-      if (currentEpisode.isFirstInChapter && (currentEpisode.chapterTitleKo || currentEpisode.chapterTitle)) {
-        lines.push(`[장] ${currentEpisode.chapterTitleKo || currentEpisode.chapterTitle}`);
-      }
-      const tag = currentEpisode.chapterIndex && currentEpisode.episodeIndex ? `${currentEpisode.chapterIndex}장 ${currentEpisode.episodeIndex}화 · ` : (currentEpisode.episodeIndex ? `${currentEpisode.episodeIndex}화 · ` : "");
-      if (currentEpisode.titleKo || currentEpisode.titleOrig) lines.push(`${tag}${currentEpisode.titleKo || currentEpisode.titleOrig}`);
-      lines.push("");
-      lines.push(...currentEpisode.parasKo);
-      const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `${(currentEpisode.titleKo || "translation").replace(/[\\/:*?"<>|]/g, "_")}.txt`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-    });
-
-    document.getElementById("loginBtn").addEventListener("click", async () => {
-      if (!isNative) return toast("iPad 앱(.ipa)으로 설치한 뒤 로그인할 수 있습니다.");
-      try {
-        await callBridge("openLogin");
-        await refreshLoginStatus();
-      } catch (err) {
-        toast(err.message);
-      }
+      if (!currentEpisode) return toast("저장할 번역 내용이 없습니다.");
+      openExportPicker("single");
     });
 
     /* 설정 모달 */
@@ -3286,6 +3317,188 @@
       } finally {
         btn.disabled = false;
       }
+    });
+
+    /* 회차 선택 / 단일 화 형식 내보내기 모달 */
+    let expAvailableItems = [];
+    let expSelectedKeys = new Set();
+    let expPickerMode = "multi";
+
+    function getAllSavedForCurrentWork() {
+      const seen = new Set();
+      const list = [];
+      const add = (item, fallbackIdx) => {
+        if (!item) return;
+        const k = item.url ? normalizeEpUrl(item.url) : `ep:${fallbackIdx}`;
+        if (seen.has(k)) return;
+        seen.add(k);
+        list.push({ ...item, _expKey: k, episodeIndex: item.episodeIndex || fallbackIdx });
+      };
+      if (batchState.episodes.length) {
+        batchState.episodes.forEach((ep, idx) => {
+          const hit = findSavedEpisode(ep.url);
+          if (hit) add(hit, idx + 1);
+        });
+      } else {
+        batchState.results.forEach((it, idx) => add(it, it.episodeIndex || (idx + 1)));
+      }
+      if (!list.length && currentEpisode) add(currentEpisode, currentEpisode.episodeIndex || 1);
+      return list;
+    }
+
+    function updateExpSummary() {
+      const chosen = expAvailableItems.filter(it => expSelectedKeys.has(it._expKey));
+      const el = document.getElementById("expSelectedSummary");
+      if (expPickerMode === "single" && chosen.length === 1) {
+        const ep = chosen[0];
+        const tag = ep.episodeIndex ? `${ep.episodeIndex}화` : "현재 글";
+        el.textContent = `선택됨: ${tag} · 저장 형식을 고르세요. (TXT / DOC / Pretendard PDF)`;
+      } else {
+        const nums = chosen.map(c => c.episodeIndex).filter(Boolean);
+        el.textContent = chosen.length
+          ? `선택된 회차 ${chosen.length}개 (${nums.slice(0, 12).map(n => n + "화").join(", ")}${nums.length > 12 ? " ..." : ""})`
+          : "내보낼 회차를 1개 이상 선택해 주세요.";
+      }
+      const noSel = chosen.length === 0;
+      document.getElementById("expDoTxtBtn").disabled = noSel;
+      document.getElementById("expDoDocBtn").disabled = noSel;
+      document.getElementById("expDoPdfBtn").disabled = noSel;
+    }
+
+    function renderExpCheckGrid() {
+      const grid = document.getElementById("expCheckGrid");
+      grid.innerHTML = "";
+      expAvailableItems.forEach((it) => {
+        const label = document.createElement("label");
+        label.className = "exp-check-item";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = expSelectedKeys.has(it._expKey);
+        cb.addEventListener("change", () => {
+          if (cb.checked) expSelectedKeys.add(it._expKey);
+          else expSelectedKeys.delete(it._expKey);
+          updateExpSummary();
+        });
+        const oCnt = Array.isArray(it.parasOrig) ? it.parasOrig.filter(t => (t || "").trim()).length : 0;
+        const kCnt = Array.isArray(it.parasKo) ? it.parasKo.filter((t, i) => (it.parasOrig?.[i] || "").trim() && (t || "").trim()).length : 0;
+        const status = oCnt > 0 && kCnt < oCnt ? `(${kCnt}/${oCnt})` : "완료";
+        const span = document.createElement("span");
+        span.textContent = `${it.episodeIndex || 1}화 ${status}`;
+        label.appendChild(cb);
+        label.appendChild(span);
+        grid.appendChild(label);
+      });
+      updateExpSummary();
+    }
+
+    function openExportPicker(mode = "multi") {
+      expPickerMode = mode;
+      expAvailableItems = getAllSavedForCurrentWork();
+      if (!expAvailableItems.length) return toast("내보낼 저장된 번역 회차가 없습니다.");
+      expSelectedKeys.clear();
+      const controls = document.getElementById("expPickerControls");
+      if (mode === "single" && currentEpisode) {
+        const curKey = currentEpisode.url ? normalizeEpUrl(currentEpisode.url) : expAvailableItems[0]._expKey;
+        const found = expAvailableItems.find(it => it._expKey === curKey);
+        if (found) expSelectedKeys.add(found._expKey);
+        else {
+          expAvailableItems = [{ ...currentEpisode, _expKey: curKey, episodeIndex: currentEpisode.episodeIndex || 1 }];
+          expSelectedKeys.add(curKey);
+        }
+        document.getElementById("expPickerTitle").textContent = currentEpisode.episodeIndex ? `${currentEpisode.episodeIndex}화 저장` : "현재 회차 저장";
+        controls.style.display = "none";
+      } else {
+        expAvailableItems.forEach(it => expSelectedKeys.add(it._expKey));
+        const nums = expAvailableItems.map(it => Number(it.episodeIndex) || 1);
+        document.getElementById("expRangeStart").value = String(Math.min(...nums));
+        document.getElementById("expRangeEnd").value = String(Math.max(...nums));
+        document.getElementById("expPickerTitle").textContent = "회차 선택 내보내기";
+        controls.style.display = "block";
+        renderExpCheckGrid();
+      }
+      updateExpSummary();
+      document.getElementById("exportPickerModal").classList.add("open");
+    }
+
+    async function runExportForItems(items, format) {
+      if (!items.length) return toast("내보낼 회차를 선택해 주세요.");
+      const wt = batchState.workTitle || currentEpisode?.workTitle || "";
+      const base = items.length === 1 && items[0].episodeIndex
+        ? `${getSafeExportBase()}_${items[0].episodeIndex}화`
+        : `${getSafeExportBase()}_${items.length}화`;
+      const txt = buildExportText(items, wt);
+      if (format === "txt") {
+        await exportFileSmart(txt, `${base}.txt`, "text/plain;charset=utf-8", txt);
+        return;
+      }
+      const docHtml = buildExportHtmlDoc(items, wt);
+      if (format === "doc") {
+        await exportFileSmart(docHtml, `${base}.doc`, "application/msword;charset=utf-8", txt);
+        return;
+      }
+      if (format === "pdf") {
+        if (isNative) {
+          try {
+            setStatus("인쇄 · PDF 저장 창 여는 중...");
+            await callBridge("printHtml", { html: docHtml, title: base });
+            setStatus("인쇄 · PDF 저장 창을 열었습니다.");
+            return;
+          } catch {}
+        }
+        openExportInfo(
+          "Pretendard PDF 인쇄 · 저장",
+          "새 .ipa를 설치하시면 앱 안에서 바로 iOS 인쇄/PDF 저장 창이 뜹니다. 구버전에서는 아래 버튼으로 인쇄용 HTML을 저장한 뒤 파일 앱·Safari에서 [공유 → 프린트 → PDF로 저장]을 눌러 주세요.",
+          `권장 파일명: ${base}_인쇄용.html`,
+          { content: docHtml, filename: `${base}_인쇄용.html`, mime: "text/html;charset=utf-8", plainText: txt }
+        );
+      }
+    }
+
+    document.getElementById("openExportPickerBtn").addEventListener("click", () => openExportPicker("multi"));
+    document.getElementById("closeExpPickerBtn").addEventListener("click", () => {
+      document.getElementById("exportPickerModal").classList.remove("open");
+    });
+    document.getElementById("expSelectAllDoneBtn").addEventListener("click", () => {
+      expAvailableItems.forEach(it => expSelectedKeys.add(it._expKey));
+      renderExpCheckGrid();
+    });
+    document.getElementById("expSelectCurrentBtn").addEventListener("click", () => {
+      expSelectedKeys.clear();
+      if (currentEpisode?.url) {
+        const ck = normalizeEpUrl(currentEpisode.url);
+        if (expAvailableItems.some(it => it._expKey === ck)) expSelectedKeys.add(ck);
+      }
+      renderExpCheckGrid();
+    });
+    document.getElementById("expClearAllBtn").addEventListener("click", () => {
+      expSelectedKeys.clear();
+      renderExpCheckGrid();
+    });
+    document.getElementById("expApplyRangeBtn").addEventListener("click", () => {
+      const rs = parseInt(document.getElementById("expRangeStart").value, 10) || 1;
+      const re = parseInt(document.getElementById("expRangeEnd").value, 10) || rs;
+      const lo = Math.min(rs, re), hi = Math.max(rs, re);
+      expSelectedKeys.clear();
+      expAvailableItems.forEach(it => {
+        const n = Number(it.episodeIndex) || 0;
+        if (n >= lo && n <= hi) expSelectedKeys.add(it._expKey);
+      });
+      renderExpCheckGrid();
+    });
+    document.getElementById("expDoTxtBtn").addEventListener("click", () => {
+      const items = expAvailableItems.filter(it => expSelectedKeys.has(it._expKey));
+      document.getElementById("exportPickerModal").classList.remove("open");
+      runExportForItems(items, "txt");
+    });
+    document.getElementById("expDoDocBtn").addEventListener("click", () => {
+      const items = expAvailableItems.filter(it => expSelectedKeys.has(it._expKey));
+      document.getElementById("exportPickerModal").classList.remove("open");
+      runExportForItems(items, "doc");
+    });
+    document.getElementById("expDoPdfBtn").addEventListener("click", () => {
+      const items = expAvailableItems.filter(it => expSelectedKeys.has(it._expKey));
+      document.getElementById("exportPickerModal").classList.remove("open");
+      runExportForItems(items, "pdf");
     });
 </script>
 </body>
