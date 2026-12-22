@@ -3089,6 +3089,28 @@
       }
     });
 
+    function buildPdfDocPayload(items, workTitle) {
+      const firstUrl = (items[0] && items[0].url) || "";
+      const bookTitle = getLockedWorkTitle(firstUrl, workTitle) || workTitleCache[workTitle] || workTitle || "카쿠요무 번역본";
+      const epRange = items.length > 1
+        ? `총 ${items.length}화 수록`
+        : (items[0]?.episodeIndex ? `${items[0].episodeIndex}화` : "1화 수록");
+      const dateStr = new Date().toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" });
+      const episodes = items.map((ep, i) => {
+        const num = ep.episodeIndex || (i + 1);
+        const epTitle = (ep.workTitle && ep.titleOrig && normTitle(ep.workTitle) === normTitle(ep.titleOrig))
+          ? bookTitle
+          : (ep.titleKo || ep.titleOrig || "");
+        return {
+          num,
+          chapterTitle: (ep.isFirstInChapter && (ep.chapterTitleKo || ep.chapterTitle)) ? (ep.chapterTitleKo || ep.chapterTitle) : "",
+          title: epTitle,
+          paras: Array.isArray(ep.parasKo) ? ep.parasKo.map(p => String(p || "")) : []
+        };
+      });
+      return { title: bookTitle, epRange, dateStr, episodes };
+    }
+
     function getSafeExportBase() {
       const raw = getLockedWorkTitle(batchState.episodes[0]?.url || currentEpisode?.url || "", batchState.workTitle || currentEpisode?.workTitle || "")
         || batchState.workTitle || currentEpisode?.workTitle || "kakuyomu";
@@ -3122,7 +3144,7 @@
       if (isNative) {
         try {
           setStatus("인쇄 · PDF 저장 창 여는 중...");
-          await callBridge("printHtml", { html: printHtml, title: base });
+          await callBridge("printHtml", { html: printHtml, title: base, pdfDoc: buildPdfDocPayload(items, wt) });
           setStatus("인쇄 · PDF 저장 창을 열었습니다.");
           return;
         } catch (err) {
@@ -3440,7 +3462,7 @@
         if (isNative) {
           try {
             setStatus("인쇄 · PDF 저장 창 여는 중...");
-            await callBridge("printHtml", { html: docHtml, title: base });
+            await callBridge("printHtml", { html: docHtml, title: base, pdfDoc: buildPdfDocPayload(items, wt) });
             setStatus("인쇄 · PDF 저장 창을 열었습니다.");
             return;
           } catch {}

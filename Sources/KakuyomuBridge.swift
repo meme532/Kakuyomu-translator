@@ -1,15 +1,13 @@
 import SwiftUI
+import UIKit
 import WebKit
 
-final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
+final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKUIDelegate {
     @Published var showLoginSheet = false
     weak var mainWebView: WKWebView?
 
     private var pendingLoginReqId: String?
     private var fetcher: KakuyomuEpisodeFetcher?
-    private var printWebView: WKWebView?
-    private var pendingPrintReqId: String?
-    private var pendingPrintTitle: String = "카쿠요무 번역본"
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "kakuyomuBridge",
@@ -44,25 +42,81 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
             }
 
         case "printHtml":
-            let html = (body["html"] as? String) ?? ""
             let title = (body["title"] as? String) ?? "카쿠요무 번역본"
+            let pdfDoc = body["pdfDoc"] as? [String: Any]
+            let fallbackHtml = (body["html"] as? String) ?? ""
             DispatchQueue.main.async {
                 guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
                       let rootVC = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
                     self.resolve(reqId: reqId, ok: false, payload: ["message": "인쇄 화면을 열 수 없습니다."])
                     return
                 }
-                self.printWebView?.removeFromSuperview()
-                let config = WKWebViewConfiguration()
-                let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 794, height: 1123), configuration: config)
-                wv.alpha = 0.01
-                wv.isUserInteractionEnabled = false
-                wv.navigationDelegate = self
-                rootVC.view.addSubview(wv)
-                self.printWebView = wv
-                self.pendingPrintReqId = reqId
-                self.pendingPrintTitle = title
-                wv.loadHTMLString(html, baseURL: URL(string: "https://cdn.jsdelivr.net"))
+
+                let safeName = title
+                    .replacingOccurrences(of: "/", with: "_")
+                    .replacingOccurrences(of: "\\", with: "_")
+                    .replacingOccurrences(of: ":", with: "_")
+                    .replacingOccurrences(of: "*", with: "_")
+                    .replacingOccurrences(of: "?", with: "_")
+                    .replacingOccurrences(of: "\"", with: "_")
+                let pdfURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeName).pdf")
+
+                let pdfData: Data
+                if let doc = pdfDoc {
+                    pdfData = self.renderNovelPDF(doc: doc)
+                } else {
+                    // 구버전 web/index.html에서도 <article class="episode" 기준으로 회차별 새 페이지 분할 보장
+                    let parts = fallbackHtml.components(separatedBy: "<article class=\"episode\"")
+                    var fallbackEps: [[String: Any]] = []
+                    if parts.count > 1 {
+                        for (idx, raw) in parts.dropFirst().enumerated() {
+                            let endClip = raw.components(separatedBy: "</article>").first ?? raw
+                            let cleaned = endClip
+                                .replacingOccurrences(of: "<[^>]+>", with: "\n", options: .regularExpression)
+                                .replacingOccurrences(of: "&nbsp;", with: " ")
+                                .replacingOccurrences(of: "&amp;", with: "&")
+                                .replacingOccurrences(of: "&lt;", with: "<")
+                                .replacingOccurrences(of: "&gt;", with: ">")
+                            let lines = cleaned.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                            fallbackEps.append([
+                                "num": idx + 1,
+                                "chapterTitle": "",
+                                "title": lines.first ?? "\(idx + 1)화",
+                                "paras": Array(lines.dropFirst())
+                            ])
+                        }
+                    } else {
+                        let plain = fallbackHtml.replacingOccurrences(of: "<[^>]+>", with: "\n", options: .regularExpression)
+                        fallbackEps.append(["num": 1, "chapterTitle": "", "title": title, "paras": plain.components(separatedBy: "\n")])
+                    }
+                    pdfData = self.renderNovelPDF(doc: [
+                        "title": title,
+                        "epRange": fallbackEps.count > 1 ? "총 \(fallbackEps.count)화 수록" : "",
+                        "dateStr": "",
+                        "episodes": fallbackEps
+                    ])
+                }
+
+                let printController = UIPrintInteractionController.shared
+                let printInfo = UIPrintInfo(dictionary: nil)
+                printInfo.outputType = .general
+                printInfo.jobName = title
+                printController.printInfo = printInfo
+
+                do {
+                    try pdfData.write(to: pdfURL, options: .atomic)
+                    printController.printingItem = pdfURL
+                } catch {
+                    printController.printingItem = pdfData
+                }
+
+                printController.present(from: rootVC.view.bounds, in: rootVC.view, animated: true) { _, completed, error in
+                    if let error = error {
+                        self.resolve(reqId: reqId, ok: false, payload: ["message": error.localizedDescription])
+                    } else {
+                        self.resolve(reqId: reqId, ok: true, payload: ["completed": completed])
+                    }
+                }
             }
 
         case "openExternal":
@@ -168,46 +222,286 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
     }
 
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard webView === self.printWebView, let reqId = self.pendingPrintReqId else { return }
-        let title = self.pendingPrintTitle
-        // Pretendard 웹폰트 로딩 완료 대기 후 실제 WebKit 레이아웃으로 인쇄/PDF 시트 표시
-        webView.evaluateJavaScript("document.fonts ? document.fonts.ready.then(() => true) : true") { _, _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                      let rootVC = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
-                    self.cleanupPrintWebView()
-                    self.resolve(reqId: reqId, ok: false, payload: ["message": "인쇄 화면을 열 수 없습니다."])
-                    return
+    /// 순수 UIKit(UIGraphicsPDFRenderer)으로 A4 소설책 PDF를 동기 생성합니다.
+    /// WKWebView XPC 인쇄/합성 버그를 완전히 우회하므로 빈 PDF가 절대 발생하지 않습니다.
+    private func renderNovelPDF(doc: [String: Any]) -> Data {
+        let pageW: CGFloat = 595.2
+        let pageH: CGFloat = 841.8
+        let pageRect = CGRect(x: 0, y: 0, width: pageW, height: pageH)
+        let marginX: CGFloat = 54.0
+        let marginTop: CGFloat = 56.0
+        let marginBottom: CGFloat = 58.0
+        let contentW: CGFloat = pageW - marginX * 2
+        let maxY: CGFloat = pageH - marginBottom
+
+        let sage = UIColor(red: 61.0/255.0, green: 107.0/255.0, blue: 86.0/255.0, alpha: 1.0)
+        let ink = UIColor(red: 28.0/255.0, green: 29.0/255.0, blue: 27.0/255.0, alpha: 1.0)
+        let muted = UIColor(red: 107.0/255.0, green: 113.0/255.0, blue: 108.0/255.0, alpha: 1.0)
+        let ruleColor = UIColor(red: 217.0/255.0, green: 214.0/255.0, blue: 206.0/255.0, alpha: 1.0)
+
+        func font(_ size: CGFloat, bold: Bool = false) -> UIFont {
+            let candidates = bold
+                ? ["Pretendard-Bold", "Pretendard-SemiBold", "AppleSDGothicNeo-Bold"]
+                : ["Pretendard-Regular", "AppleSDGothicNeo-Regular"]
+            for name in candidates {
+                if let f = UIFont(name: name, size: size) { return f }
+            }
+            return bold ? UIFont.boldSystemFont(ofSize: size) : UIFont.systemFont(ofSize: size)
+        }
+
+        let bookTitle = (doc["title"] as? String) ?? "카쿠요무 번역본"
+        let epRange = (doc["epRange"] as? String) ?? ""
+        let dateStr = (doc["dateStr"] as? String) ?? ""
+        let episodes = (doc["episodes"] as? [[String: Any]]) ?? []
+
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+        return renderer.pdfData { ctx in
+            var pageNumber = 0
+            func drawPageNumber() {
+                guard pageNumber > 0 else { return }
+                let pStyle = NSMutableParagraphStyle()
+                pStyle.alignment = .center
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: font(9, bold: false),
+                    .foregroundColor: muted,
+                    .paragraphStyle: pStyle
+                ]
+                let numStr = "\(pageNumber)"
+                numStr.draw(in: CGRect(x: marginX, y: pageH - 38, width: contentW, height: 18), withAttributes: attrs)
+            }
+
+            func newPage(showNumber: Bool = true) {
+                ctx.beginPage()
+                UIColor.white.setFill()
+                UIRectFill(pageRect)
+                if showNumber {
+                    pageNumber += 1
+                    drawPageNumber()
                 }
-                let printController = UIPrintInteractionController.shared
-                let printInfo = UIPrintInfo(dictionary: nil)
-                printInfo.outputType = .general
-                printInfo.jobName = title
-                printController.printInfo = printInfo
-                printController.printFormatter = webView.viewPrintFormatter()
-                printController.present(from: rootVC.view.bounds, in: rootVC.view, animated: true) { _, completed, error in
-                    self.cleanupPrintWebView()
-                    if let error = error {
-                        self.resolve(reqId: reqId, ok: false, payload: ["message": error.localizedDescription])
+            }
+
+            // 1. 표지 페이지 (페이지 번호 숨김)
+            newPage(showNumber: false)
+            let centerStyle = NSMutableParagraphStyle()
+            centerStyle.alignment = .center
+            centerStyle.lineSpacing = 6
+
+            let eyeStr = NSAttributedString(string: "카쿠요무 번역본", attributes: [
+                .font: font(10.5, bold: true),
+                .foregroundColor: sage,
+                .kern: 1.6,
+                .paragraphStyle: centerStyle
+            ])
+            eyeStr.draw(in: CGRect(x: marginX, y: 270, width: contentW, height: 24))
+
+            let titleAttr = NSAttributedString(string: bookTitle, attributes: [
+                .font: font(24, bold: true),
+                .foregroundColor: ink,
+                .paragraphStyle: centerStyle
+            ])
+            let titleRect = titleAttr.boundingRect(
+                with: CGSize(width: contentW - 24, height: 220),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                context: nil
+            )
+            let titleY: CGFloat = 304
+            titleAttr.draw(in: CGRect(x: marginX + 12, y: titleY, width: contentW - 24, height: ceil(titleRect.height) + 8))
+
+            let ruleY = titleY + ceil(titleRect.height) + 28
+            sage.setFill()
+            UIRectFill(CGRect(x: (pageW - 56) / 2, y: ruleY, width: 56, height: 2))
+
+            let metaText = [epRange, dateStr].filter { !$0.isEmpty }.joined(separator: "  ·  ")
+            if !metaText.isEmpty {
+                let metaAttr = NSAttributedString(string: metaText, attributes: [
+                    .font: font(10, bold: false),
+                    .foregroundColor: muted,
+                    .paragraphStyle: centerStyle
+                ])
+                metaAttr.draw(in: CGRect(x: marginX, y: ruleY + 18, width: contentW, height: 24))
+            }
+
+            // 2. 목차 페이지 (2화 이상일 때)
+            if episodes.count > 1 {
+                newPage(showNumber: true)
+                var y = marginTop
+                let tocHeader = NSAttributedString(string: "목  차", attributes: [
+                    .font: font(14, bold: true),
+                    .foregroundColor: sage,
+                    .paragraphStyle: centerStyle
+                ])
+                tocHeader.draw(in: CGRect(x: marginX, y: y, width: contentW, height: 28))
+                y += 38
+                ruleColor.setFill()
+                UIRectFill(CGRect(x: marginX, y: y, width: contentW, height: 1))
+                y += 14
+
+                let tocStyle = NSMutableParagraphStyle()
+                tocStyle.lineSpacing = 3
+                for (idx, ep) in episodes.enumerated() {
+                    let num = (ep["num"] as? Int) ?? (idx + 1)
+                    let epTitle = (ep["title"] as? String) ?? ""
+                    let line = epTitle.isEmpty ? "\(num)화" : "\(num)화   \(epTitle)"
+                    let attr = NSAttributedString(string: line, attributes: [
+                        .font: font(10, bold: false),
+                        .foregroundColor: ink,
+                        .paragraphStyle: tocStyle
+                    ])
+                    let b = attr.boundingRect(
+                        with: CGSize(width: contentW, height: 80),
+                        options: [.usesLineFragmentOrigin, .usesFontLeading],
+                        context: nil
+                    )
+                    let h = ceil(b.height) + 6
+                    if y + h > maxY {
+                        newPage(showNumber: true)
+                        y = marginTop
+                    }
+                    attr.draw(in: CGRect(x: marginX, y: y, width: contentW, height: h))
+                    y += h
+                }
+            }
+
+            // 3. 각 회차 (무조건 새 페이지 시작)
+            let leftStyle = NSMutableParagraphStyle()
+            leftStyle.alignment = .left
+            leftStyle.lineSpacing = 4
+
+            let narrationStyle = NSMutableParagraphStyle()
+            narrationStyle.alignment = .justified
+            narrationStyle.firstLineHeadIndent = 12
+            narrationStyle.lineHeightMultiple = 1.48
+
+            let dialogueStyle = NSMutableParagraphStyle()
+            dialogueStyle.alignment = .justified
+            dialogueStyle.firstLineHeadIndent = 0
+            dialogueStyle.lineHeightMultiple = 1.48
+
+            let bodyFont = font(10, bold: false)
+
+            for (idx, ep) in episodes.enumerated() {
+                newPage(showNumber: true)
+                var y = marginTop
+
+                let num = (ep["num"] as? Int) ?? (idx + 1)
+                let chap = (ep["chapterTitle"] as? String) ?? ""
+                let epTitle = (ep["title"] as? String) ?? ""
+                let paras = (ep["paras"] as? [String]) ?? []
+
+                if !chap.isEmpty {
+                    let cAttr = NSAttributedString(string: "[ \(chap) ]", attributes: [
+                        .font: font(9.5, bold: true),
+                        .foregroundColor: sage,
+                        .paragraphStyle: leftStyle
+                    ])
+                    cAttr.draw(in: CGRect(x: marginX, y: y, width: contentW, height: 18))
+                    y += 22
+                }
+
+                let numAttr = NSAttributedString(string: "제 \(num) 화", attributes: [
+                    .font: font(9.5, bold: true),
+                    .foregroundColor: sage,
+                    .kern: 1.2,
+                    .paragraphStyle: leftStyle
+                ])
+                numAttr.draw(in: CGRect(x: marginX, y: y, width: contentW, height: 16))
+                y += 19
+
+                if !epTitle.isEmpty {
+                    let tAttr = NSAttributedString(string: epTitle, attributes: [
+                        .font: font(15.5, bold: true),
+                        .foregroundColor: ink,
+                        .paragraphStyle: leftStyle
+                    ])
+                    let tb = tAttr.boundingRect(
+                        with: CGSize(width: contentW, height: 120),
+                        options: [.usesLineFragmentOrigin, .usesFontLeading],
+                        context: nil
+                    )
+                    let th = ceil(tb.height) + 4
+                    tAttr.draw(in: CGRect(x: marginX, y: y, width: contentW, height: th))
+                    y += th + 8
+                }
+
+                ruleColor.setFill()
+                UIRectFill(CGRect(x: marginX, y: y, width: contentW, height: 1))
+                y += 18
+
+                for rawPara in paras {
+                    let p = rawPara.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if p.isEmpty {
+                        y += 10
+                        if y > maxY {
+                            newPage(showNumber: true)
+                            y = marginTop
+                        }
+                        continue
+                    }
+
+                    let firstChar = p.first.map { String($0) } ?? ""
+                    let isDialogue = "「『“\"'([―…-".contains(firstChar)
+                    let attrs: [NSAttributedString.Key: Any] = [
+                        .font: bodyFont,
+                        .foregroundColor: ink,
+                        .paragraphStyle: isDialogue ? dialogueStyle : narrationStyle
+                    ]
+                    let attr = NSAttributedString(string: p, attributes: attrs)
+                    let b = attr.boundingRect(
+                        with: CGSize(width: contentW, height: .greatestFiniteMagnitude),
+                        options: [.usesLineFragmentOrigin, .usesFontLeading],
+                        context: nil
+                    )
+                    let h = ceil(b.height) + 2
+
+                    if y + h <= maxY {
+                        attr.draw(in: CGRect(x: marginX, y: y, width: contentW, height: h))
+                        y += h + 6
+                    } else if h <= (maxY - marginTop) {
+                        newPage(showNumber: true)
+                        y = marginTop
+                        attr.draw(in: CGRect(x: marginX, y: y, width: contentW, height: h))
+                        y += h + 6
                     } else {
-                        self.resolve(reqId: reqId, ok: true, payload: ["completed": completed])
+                        let words = p.components(separatedBy: " ")
+                        var chunk = ""
+                        for w in words {
+                            let cand = chunk.isEmpty ? w : "\(chunk) \(w)"
+                            let ca = NSAttributedString(string: cand, attributes: attrs)
+                            let cb = ca.boundingRect(
+                                with: CGSize(width: contentW, height: .greatestFiniteMagnitude),
+                                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                context: nil
+                            )
+                            if y + ceil(cb.height) + 2 > maxY && !chunk.isEmpty {
+                                let drawA = NSAttributedString(string: chunk, attributes: attrs)
+                                let db = drawA.boundingRect(
+                                    with: CGSize(width: contentW, height: .greatestFiniteMagnitude),
+                                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                    context: nil
+                                )
+                                drawA.draw(in: CGRect(x: marginX, y: y, width: contentW, height: ceil(db.height) + 2))
+                                newPage(showNumber: true)
+                                y = marginTop
+                                chunk = w
+                            } else {
+                                chunk = cand
+                            }
+                        }
+                        if !chunk.isEmpty {
+                            let drawA = NSAttributedString(string: chunk, attributes: attrs)
+                            let db = drawA.boundingRect(
+                                with: CGSize(width: contentW, height: .greatestFiniteMagnitude),
+                                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                context: nil
+                            )
+                            let dh = ceil(db.height) + 2
+                            drawA.draw(in: CGRect(x: marginX, y: y, width: contentW, height: dh))
+                            y += dh + 6
+                        }
                     }
                 }
             }
         }
-    }
-
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        guard webView === self.printWebView, let reqId = self.pendingPrintReqId else { return }
-        cleanupPrintWebView()
-        resolve(reqId: reqId, ok: false, payload: ["message": error.localizedDescription])
-    }
-
-    private func cleanupPrintWebView() {
-        printWebView?.removeFromSuperview()
-        printWebView = nil
-        pendingPrintReqId = nil
     }
 
     private func resolve(reqId: String, ok: Bool, payload: [String: Any]) {
