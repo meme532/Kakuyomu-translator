@@ -1,12 +1,15 @@
 import SwiftUI
 import WebKit
 
-final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKUIDelegate {
+final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
     @Published var showLoginSheet = false
     weak var mainWebView: WKWebView?
 
     private var pendingLoginReqId: String?
     private var fetcher: KakuyomuEpisodeFetcher?
+    private var printWebView: WKWebView?
+    private var pendingPrintReqId: String?
+    private var pendingPrintTitle: String = "카쿠요무 번역본"
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "kakuyomuBridge",
@@ -49,21 +52,17 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
                     self.resolve(reqId: reqId, ok: false, payload: ["message": "인쇄 화면을 열 수 없습니다."])
                     return
                 }
-                let printController = UIPrintInteractionController.shared
-                let printInfo = UIPrintInfo(dictionary: nil)
-                printInfo.outputType = .general
-                printInfo.jobName = title
-                printController.printInfo = printInfo
-                let formatter = UIMarkupTextPrintFormatter(markupText: html)
-                formatter.perPageContentInsets = UIEdgeInsets(top: 36, left: 36, bottom: 36, right: 36)
-                printController.printFormatter = formatter
-                printController.present(from: rootVC.view.bounds, in: rootVC.view, animated: true) { _, completed, error in
-                    if let error = error {
-                        self.resolve(reqId: reqId, ok: false, payload: ["message": error.localizedDescription])
-                    } else {
-                        self.resolve(reqId: reqId, ok: true, payload: ["completed": completed])
-                    }
-                }
+                self.printWebView?.removeFromSuperview()
+                let config = WKWebViewConfiguration()
+                let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 794, height: 1123), configuration: config)
+                wv.alpha = 0.01
+                wv.isUserInteractionEnabled = false
+                wv.navigationDelegate = self
+                rootVC.view.addSubview(wv)
+                self.printWebView = wv
+                self.pendingPrintReqId = reqId
+                self.pendingPrintTitle = title
+                wv.loadHTMLString(html, baseURL: URL(string: "https://cdn.jsdelivr.net"))
             }
 
         case "openExternal":
@@ -166,6 +165,49 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
                 }
             }
         }
+    }
+
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === self.printWebView, let reqId = self.pendingPrintReqId else { return }
+        let title = self.pendingPrintTitle
+        // Pretendard 웹폰트 로딩 완료 대기 후 실제 WebKit 레이아웃으로 인쇄/PDF 시트 표시
+        webView.evaluateJavaScript("document.fonts ? document.fonts.ready.then(() => true) : true") { _, _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+                      let rootVC = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+                    self.cleanupPrintWebView()
+                    self.resolve(reqId: reqId, ok: false, payload: ["message": "인쇄 화면을 열 수 없습니다."])
+                    return
+                }
+                let printController = UIPrintInteractionController.shared
+                let printInfo = UIPrintInfo(dictionary: nil)
+                printInfo.outputType = .general
+                printInfo.jobName = title
+                printController.printInfo = printInfo
+                printController.printFormatter = webView.viewPrintFormatter()
+                printController.present(from: rootVC.view.bounds, in: rootVC.view, animated: true) { _, completed, error in
+                    self.cleanupPrintWebView()
+                    if let error = error {
+                        self.resolve(reqId: reqId, ok: false, payload: ["message": error.localizedDescription])
+                    } else {
+                        self.resolve(reqId: reqId, ok: true, payload: ["completed": completed])
+                    }
+                }
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        guard webView === self.printWebView, let reqId = self.pendingPrintReqId else { return }
+        cleanupPrintWebView()
+        resolve(reqId: reqId, ok: false, payload: ["message": error.localizedDescription])
+    }
+
+    private func cleanupPrintWebView() {
+        printWebView?.removeFromSuperview()
+        printWebView = nil
+        pendingPrintReqId = nil
     }
 
     private func resolve(reqId: String, ok: Bool, payload: [String: Any]) {
