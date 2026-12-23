@@ -652,6 +652,7 @@
         <div class="mode-tabs" role="tablist">
           <button type="button" class="mode-tab active" data-mode="url">카쿠요무 URL</button>
           <button type="button" class="mode-tab" data-mode="text">텍스트 직접 입력</button>
+          <button type="button" class="mode-tab" data-mode="bg">백그라운드</button>
         </div>
 
         <div id="urlPanel">
@@ -697,6 +698,53 @@
           <textarea id="rawTextInput" rows="5" placeholder="일본어 원문을 붙여넣어 주세요."></textarea>
           <div style="display:flex; justify-content:flex-end; margin-top:8px;">
             <button id="translateTextBtn" type="button" class="btn-primary">텍스트 번역</button>
+          </div>
+        </div>
+
+        <div id="bgPanel" style="display:none;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+            <span style="font-size:12px; color:var(--text-muted);">상태: <strong id="bgConnStatusText">미연결 (설정에서 Private 저장소 연결)</strong></span>
+            <button type="button" id="bgOpenSettingsShortcutBtn" style="font-size:12px; padding:3px 9px; border-radius:999px;">저장소 연결 설정</button>
+          </div>
+          <div style="border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:10px; background:var(--surface-2, #F4F7F5);">
+            <input id="bgWorkUrlInput" type="url" placeholder="https://kakuyomu.jp/works/... (무료 회차 전용)" style="width:100%; box-sizing:border-box; font-size:13px; margin-bottom:8px;" />
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:8px;">
+              <label style="font-size:12px; color:var(--text-muted);">시작 화<input id="bgStartEpInput" type="number" min="1" value="1" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;" /></label>
+              <label style="font-size:12px; color:var(--text-muted);">끝 화 (0=전체)<input id="bgEndEpInput" type="number" min="0" value="10" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;" /></label>
+              <label style="font-size:12px; color:var(--text-muted);">청크 (자)<input id="bgChunkInput" type="number" min="1200" max="5500" step="100" value="3200" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;" /></label>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+              <label style="font-size:12px; color:var(--text-muted);">모델
+                <select id="bgModelSelect" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;">
+                  <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+                  <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+                  <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+                  <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
+                </select>
+              </label>
+              <label style="font-size:12px; color:var(--text-muted);">따옴표 스타일
+                <select id="bgQuoteSelect" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;">
+                  <option value="keep">원본 유지 (「」)</option>
+                  <option value="curved">둥근 따옴표 (“”)</option>
+                  <option value="straight">직선 따옴표 ("")</option>
+                </select>
+              </label>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="bgStartBtn" class="btn-primary" style="flex:1; min-width:160px;">백그라운드 번역 시작</button>
+              <button type="button" id="bgRefreshBtn">새로고침</button>
+            </div>
+            <div class="hint" id="bgAutoLabel" style="margin:6px 0 0;">실행 후 앱을 꺼 두셔도 서버에서 계속 진행됩니다.</div>
+          </div>
+
+          <div style="margin-bottom:10px;">
+            <strong style="display:block; font-size:13px; margin-bottom:6px;">실행 현황</strong>
+            <div id="bgRunsList" class="hint" style="margin:0;">설정에서 Private 저장소를 연결하면 표시됩니다.</div>
+          </div>
+          <div>
+            <strong style="display:block; font-size:13px; margin-bottom:6px;">저장된 번역본 (앱으로 불러와 PDF 출력)</strong>
+            <div id="bgWorksList" class="hint" style="margin:0;">완료된 회차가 생기면 여기에 표시됩니다.</div>
           </div>
         </div>
 
@@ -759,6 +807,7 @@
       <div class="modal-tabs">
         <button type="button" class="modal-tab active" data-tab="api">API 키</button>
         <button type="button" class="modal-tab" data-tab="prompt">프롬프트·노트</button>
+        <button type="button" class="modal-tab" data-tab="bg">백그라운드</button>
         <button type="button" class="modal-tab" data-tab="theme">뷰어·테마</button>
       </div>
       <div class="modal-body">
@@ -992,6 +1041,52 @@
               <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pdfShowPageNumbers" /> 하단 페이지 번호</label>
               <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pdfShowChapterTitle" /> 장 제목 표시 (첫 화)</label>
               <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pdfChapterOnSingle" /> 단일/중간 화에도 장 제목</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-pane" data-pane="bg" style="display:none;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <strong style="font-size:14px;">Private 저장소 연결 · 백그라운드 번역</strong>
+            <span id="bgConnBadge" style="font-size:12px; font-weight:700; color:var(--text-muted);">미연결</span>
+          </div>
+
+          <div class="field">
+            <label>1. 연결 정보</label>
+            <div style="display:grid; grid-template-columns:2fr 1fr; gap:8px; margin-bottom:8px;">
+              <input id="bgRepoInput" type="text" placeholder="예: meme532/kakuyomu-bg-translator" style="font-size:13px;" />
+              <input id="bgBranchInput" type="text" value="main" placeholder="브랜치" style="font-size:13px;" />
+            </div>
+            <input id="bgTokenInput" type="password" placeholder="GitHub 토큰 (github_pat_... · 이 기기에만 저장)" style="width:100%; box-sizing:border-box; font-size:13px; margin-bottom:8px;" />
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="bgSaveConnBtn" class="btn-primary" style="font-size:12px; padding:6px 10px;">저장소 연결 확인</button>
+              <button type="button" id="bgClearConnBtn" class="btn-danger" style="font-size:12px; padding:6px 10px;">토큰 지우기</button>
+            </div>
+          </div>
+
+          <div style="background:var(--surface-2, #F4F7F5); border:1px solid var(--border); border-radius:12px; padding:12px; font-size:12.5px; line-height:1.65; margin-top:10px;">
+            <div style="font-weight:700; margin-bottom:6px; color:var(--accent, #3D6B56);">초기 설정 안내 (최초 1회)</div>
+
+            <div style="margin-bottom:8px;">
+              <strong>① Private 저장소 만들기</strong><br />
+              번역본·API 키 보호를 위해 반드시 <strong>Private(비공개)</strong>로 생성하고 <code>kakuyomu-bg-translator.zip</code>을 올려 푸세요.<br />
+              <a href="https://github.com/new" target="_blank" rel="noopener" style="color:var(--accent, #3D6B56); font-weight:600;">GitHub 새 저장소 만들기 ↗</a>
+            </div>
+
+            <div style="margin-bottom:8px;">
+              <strong>② Gemini API 키 등록 (GitHub Secrets)</strong><br />
+              새 Private 저장소 → <strong>Settings → Secrets and variables → Actions → New repository secret</strong><br />
+              • Name: <code>GEMINI_API_KEYS</code><br />
+              • Secret: Gemini API 키 입력 (여러 개면 줄바꿈 또는 쉼표 <code>,</code>로 구분)<br />
+              <a id="bgSecretsLink" href="https://github.com/settings/repositories" target="_blank" rel="noopener" style="color:var(--accent, #3D6B56); font-weight:600;">저장소 Secrets 설정 열기 ↗</a>
+            </div>
+
+            <div>
+              <strong>③ GitHub 토큰 발급 (이 기기 전용)</strong><br />
+              • <strong>Repository access</strong>: <code>Only select repositories</code> → 만든 Private 저장소 <strong>1개만</strong> 선택<br />
+              • <strong>Permissions</strong>: <code>Actions</code> = <strong>Read and write</strong>, <code>Contents</code> = <strong>Read and write</strong><br />
+              발급된 <code>github_pat_...</code>를 위 칸에 붙여 넣고 <strong>저장소 연결 확인</strong>을 누르세요.<br />
+              <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:var(--accent, #3D6B56); font-weight:600;">Fine-grained 토큰 발급 열기 ↗</a>
             </div>
           </div>
         </div>
@@ -3080,6 +3175,9 @@
         const mode = btn.dataset.mode;
         document.getElementById("urlPanel").style.display = mode === "url" ? "block" : "none";
         document.getElementById("textPanel").style.display = mode === "text" ? "block" : "none";
+        const bgP = document.getElementById("bgPanel");
+        if (bgP) bgP.style.display = mode === "bg" ? "block" : "none";
+        if (mode === "bg" && typeof window.__onOpenBgTab === "function") window.__onOpenBgTab();
       });
     });
 
@@ -3183,6 +3281,13 @@
       document.getElementById("pdfShowPageNumbers").checked = cfg.pdfShowPageNumbers !== false;
       document.getElementById("pdfShowChapterTitle").checked = cfg.pdfShowChapterTitle !== false;
       document.getElementById("pdfChapterOnSingle").checked = Boolean(cfg.pdfChapterOnSingle);
+      const br = document.getElementById("bgRepoInput");
+      if (br) br.value = bgCfg.repo || "";
+      const bb = document.getElementById("bgBranchInput");
+      if (bb) bb.value = bgCfg.branch || "main";
+      const bt = document.getElementById("bgTokenInput");
+      if (bt) bt.value = bgCfg.token || "";
+      if (typeof updateBgSecretsLink === "function") updateBgSecretsLink();
       syncProviderPanels();
       updateKeyCountBadge();
       document.getElementById("settingsModal").classList.add("open");
@@ -4762,6 +4867,297 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       toast("샘플 데이터를 모두 지웠습니다.");
       document.getElementById("demoModal").classList.remove("open");
     });
+
+  
+    // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
+    const BG_CFG_KEY = "kakuyomu_bg_ui_cfg_v1";
+    let bgCfg = { repo: "", branch: "main", token: "", model: "gemini-3.6-flash", quote: "keep" };
+    try { bgCfg = { ...bgCfg, ...JSON.parse(localStorage.getItem(BG_CFG_KEY) || "{}") }; } catch (e) {}
+    let bgPollTimer = null;
+
+    function saveBgCfg() {
+      try { localStorage.setItem(BG_CFG_KEY, JSON.stringify(bgCfg)); } catch (e) {}
+    }
+
+    async function bgGhFetch(apiPath, opts = {}) {
+      if (!bgCfg.repo || !bgCfg.token) throw new Error("먼저 Private 저장소와 GitHub 토큰을 입력해 주세요.");
+      const res = await fetch(`https://api.github.com/repos/${bgCfg.repo}${apiPath}`, {
+        ...opts,
+        headers: {
+          "Accept": "application/vnd.github+json",
+          "Authorization": `Bearer ${bgCfg.token}`,
+          "X-GitHub-Api-Version": "2022-11-28",
+          ...(opts.headers || {})
+        }
+      });
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const j = await res.json(); if (j.message) msg += `: ${j.message}`; } catch (e) {}
+        throw new Error(msg);
+      }
+      if (res.status === 204) return null;
+      return await res.json();
+    }
+
+    function bgB64ToUtf8(b64) {
+      const bin = atob(String(b64 || "").replace(/\s+/g, ""));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+
+    async function bgCheckConn() {
+      const badge = document.getElementById("bgConnBadge");
+      try {
+        const info = await bgGhFetch("");
+        const txt = info.private ? `연결됨 (${bgCfg.repo})` : `연결됨 Public (${bgCfg.repo})`;
+        if (badge) { badge.textContent = txt; badge.style.color = "var(--accent, #3D6B56)"; }
+        const stTxt = document.getElementById("bgConnStatusText");
+        if (stTxt) { stTxt.textContent = txt; stTxt.style.color = "var(--accent, #3D6B56)"; }
+        return true;
+      } catch (e) {
+        if (badge) { badge.textContent = "연결 실패"; badge.style.color = "var(--danger, #B34037)"; }
+        const stTxt = document.getElementById("bgConnStatusText");
+        if (stTxt) { stTxt.textContent = "연결 실패 (설정 확인)"; stTxt.style.color = "var(--danger, #B34037)"; }
+        toast(`저장소 연결 실패: ${e.message}`);
+        return false;
+      }
+    }
+
+    async function bgLoadRuns() {
+      const box = document.getElementById("bgRunsList");
+      try {
+        const data = await bgGhFetch(`/actions/workflows/translate.yml/runs?per_page=5`);
+        const runs = data?.workflow_runs || [];
+        if (!runs.length) {
+          box.innerHTML = `<span class="hint">아직 실행된 백그라운드 번역이 없습니다.</span>`;
+          return false;
+        }
+        let hasActive = false;
+        box.innerHTML = runs.map(r => {
+          const active = r.status === "queued" || r.status === "in_progress" || r.status === "waiting";
+          if (active) hasActive = true;
+          const label = r.status === "queued" ? "대기 중" : r.status === "in_progress" ? "번역 중..." : (r.conclusion === "success" ? "완료" : (r.conclusion || "실패"));
+          const t = new Date(r.created_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+          return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:12px;">
+            <div><strong>#${r.run_number}</strong> · <span>${label}</span> · <span style="color:var(--text-muted);">${t}</span></div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <a href="${r.html_url}" target="_blank" rel="noopener" style="color:var(--accent, #3D6B56); text-decoration:none; font-weight:600;">로그</a>
+              ${active ? `<button type="button" class="btn-danger" data-bg-cancel="${r.id}" style="font-size:11px; padding:3px 7px;">중단</button>` : ""}
+            </div>
+          </div>`;
+        }).join("");
+        box.querySelectorAll("[data-bg-cancel]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            try {
+              await bgGhFetch(`/actions/runs/${btn.dataset.bgCancel}/cancel`, { method: "POST" });
+              toast("중단을 요청했습니다.");
+              setTimeout(bgRefreshAll, 1500);
+            } catch (e) { toast(`중단 실패: ${e.message}`); }
+          });
+        });
+        return hasActive;
+      } catch (e) {
+        box.innerHTML = `<span style="color:var(--danger, #B34037); font-size:12px;">실행 내역 로드 실패: ${e.message}</span>`;
+        return false;
+      }
+    }
+
+    async function bgLoadWorks() {
+      const box = document.getElementById("bgWorksList");
+      try {
+        const dirs = await bgGhFetch(`/contents/translations?ref=${encodeURIComponent(bgCfg.branch)}`);
+        const works = (Array.isArray(dirs) ? dirs : []).filter(d => d.type === "dir");
+        if (!works.length) {
+          box.innerHTML = `<span class="hint">아직 저장된 번역본이 없습니다.</span>`;
+          return;
+        }
+        const rows = await Promise.all(works.map(async w => {
+          let files = [];
+          try { files = await bgGhFetch(`/contents/translations/${encodeURIComponent(w.name)}?ref=${encodeURIComponent(bgCfg.branch)}`); } catch (e) {}
+          const epFiles = (Array.isArray(files) ? files : []).filter(f => /^ep_\d+\.json$/.test(f.name)).sort();
+          return { id: w.name, epFiles };
+        }));
+
+        box.innerHTML = rows.map(w => `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:12px;">
+            <div><strong>작품 #${w.id}</strong> · <span style="color:var(--accent, #3D6B56); font-weight:600;">완료 ${w.epFiles.length}화</span></div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn-primary" data-bg-import="${w.id}" style="font-size:12px; padding:4px 9px;">앱으로 불러오기 (PDF 출력)</button>
+            </div>
+          </div>
+        `).join("");
+
+        box.querySelectorAll("[data-bg-import]").forEach(btn => {
+          const hit = rows.find(r => r.id === btn.dataset.bgImport);
+          btn.addEventListener("click", () => bgImportWorkIntoApp(hit, btn));
+        });
+      } catch (e) {
+        if (String(e.message).includes("404")) {
+          box.innerHTML = `<span class="hint">아직 translations/ 폴더가 없습니다. 첫 번역을 실행하면 자동 생성됩니다.</span>`;
+        } else {
+          box.innerHTML = `<span style="color:var(--danger, #B34037); font-size:12px;">저장본 로드 실패: ${e.message}</span>`;
+        }
+      }
+    }
+
+    async function bgImportWorkIntoApp(workRow, btn) {
+      if (!workRow || !workRow.epFiles.length) return toast("불러올 완료 회차가 없습니다.");
+      const oldTxt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "불러오는 중...";
+      try {
+        const imported = [];
+        for (const f of workRow.epFiles) {
+          const data = await bgGhFetch(`/contents/translations/${encodeURIComponent(workRow.id)}/${encodeURIComponent(f.name)}?ref=${encodeURIComponent(bgCfg.branch)}`);
+          const ep = JSON.parse(bgB64ToUtf8(data.content));
+          imported.push({
+            episodeIndex: ep.episodeIndex,
+            url: ep.url,
+            workTitle: ep.workTitle || workRow.id,
+            chapterTitle: ep.chapterTitle || "",
+            isFirstInChapter: Boolean(ep.isFirstInChapter),
+            titleOrig: ep.titleOrig || "",
+            titleKo: ep.titleKo || "",
+            parasOrig: Array.isArray(ep.parasOrig) ? ep.parasOrig : [],
+            parasKo: Array.isArray(ep.parasKo) ? ep.parasKo : [],
+            savedAt: Date.now()
+          });
+        }
+        imported.sort((a, b) => (a.episodeIndex || 0) - (b.episodeIndex || 0));
+        imported.forEach(it => {
+          const k = it.url ? normalizeEpUrl(it.url) : "";
+          if (k) cache = cache.filter(c => !(c.url && normalizeEpUrl(c.url) === k));
+          cache.unshift(it);
+        });
+        saveCache();
+
+        batchState.workTitle = imported[0].workTitle || workRow.id;
+        batchState.episodes = imported.map(it => ({
+          url: it.url,
+          title: it.titleOrig,
+          titleOrig: it.titleOrig,
+          titleKo: it.titleKo,
+          chapterTitle: it.chapterTitle,
+          episodeIndex: it.episodeIndex,
+          globalIndex: it.episodeIndex,
+          isFirstInChapter: it.isFirstInChapter
+        }));
+        batchState.results = imported.slice();
+        const bp = document.getElementById("batchPanel");
+        if (bp) bp.style.display = "block";
+        const bwt = document.getElementById("batchWorkTitle");
+        if (bwt) bwt.textContent = getLockedWorkTitle(imported[0].url, batchState.workTitle) || batchState.workTitle;
+        const bci = document.getElementById("batchCountInfo");
+        if (bci) bci.textContent = `백그라운드 ${imported.length}화 불러옴`;
+        renderBatchTocGrid();
+        renderEpisode(imported[0]);
+        toast(`${imported.length}화를 앱으로 불러왔습니다! 이제 바로 PDF/DOC/TXT로 저장할 수 있어요.`);
+      } catch (e) {
+        toast(`불러오기 실패: ${e.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldTxt;
+      }
+    }
+
+    async function bgRefreshAll() {
+      if (!bgCfg.repo || !bgCfg.token) return;
+      const hasActive = await bgLoadRuns();
+      await bgLoadWorks();
+      clearTimeout(bgPollTimer);
+      const lbl = document.getElementById("bgAutoLabel");
+      if (hasActive && document.getElementById("bgPanel").style.display !== "none") {
+        lbl.textContent = "진행 중 · 10초마다 자동 갱신";
+        bgPollTimer = setTimeout(bgRefreshAll, 10000);
+      } else {
+        lbl.textContent = "실행 후 앱을 꺼 두셔도 서버에서 계속 진행됩니다.";
+      }
+    }
+
+    window.__onOpenBgTab = () => {
+      document.getElementById("bgModelSelect").value = bgCfg.model || "gemini-3.6-flash";
+      document.getElementById("bgQuoteSelect").value = bgCfg.quote || "keep";
+      const curUrl = (document.getElementById("urlInput")?.value || "").trim();
+      if (curUrl.includes("kakuyomu.jp/works/") && !document.getElementById("bgWorkUrlInput").value.trim()) {
+        document.getElementById("bgWorkUrlInput").value = curUrl;
+      }
+      if (bgCfg.repo && bgCfg.token) {
+        bgCheckConn().then(ok => { if (ok) bgRefreshAll(); });
+      }
+    };
+    function updateBgSecretsLink() {
+      const a = document.getElementById("bgSecretsLink");
+      if (!a) return;
+      const raw = (document.getElementById("bgRepoInput")?.value || bgCfg.repo || "").trim()
+        .replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
+      if (raw && raw.includes("/")) {
+        a.href = `https://github.com/${raw}/settings/secrets/actions`;
+        a.textContent = `${raw} Secrets 설정 열기 ↗`;
+      } else {
+        a.href = "https://github.com/settings/repositories";
+        a.textContent = "저장소 Secrets 설정 열기 ↗";
+      }
+    }
+    document.getElementById("bgRepoInput")?.addEventListener("input", updateBgSecretsLink);
+    document.getElementById("bgOpenSettingsShortcutBtn")?.addEventListener("click", () => {
+      openSettings();
+      const bgTab = document.querySelector('.modal-tab[data-tab="bg"]');
+      if (bgTab) bgTab.click();
+      updateBgSecretsLink();
+    });
+    document.getElementById("bgSaveConnBtn")?.addEventListener("click", async () => {
+      bgCfg.repo = document.getElementById("bgRepoInput").value.trim().replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
+      bgCfg.branch = document.getElementById("bgBranchInput").value.trim() || "main";
+      bgCfg.token = document.getElementById("bgTokenInput").value.trim();
+      saveBgCfg();
+      const ok = await bgCheckConn();
+      if (ok) {
+        toast("Private 저장소에 연결되었습니다!");
+        bgRefreshAll();
+      }
+    });
+    document.getElementById("bgClearConnBtn")?.addEventListener("click", () => {
+      bgCfg.token = "";
+      saveBgCfg();
+      document.getElementById("bgTokenInput").value = "";
+      document.getElementById("bgConnBadge").textContent = "미연결";
+      document.getElementById("bgConnBadge").style.color = "var(--text-muted)";
+      const stTxt = document.getElementById("bgConnStatusText"); if (stTxt) { stTxt.textContent = "미연결 (설정에서 Private 저장소 연결)"; stTxt.style.color = "var(--text-muted)"; }
+      toast("토큰을 지웠습니다.");
+    });
+    document.getElementById("bgStartBtn")?.addEventListener("click", async () => {
+      const workUrl = document.getElementById("bgWorkUrlInput").value.trim();
+      if (!workUrl.includes("kakuyomu.jp/works/")) return toast("올바른 카쿠요무 작품 URL을 입력해 주세요.");
+      bgCfg.model = document.getElementById("bgModelSelect").value;
+      bgCfg.quote = document.getElementById("bgQuoteSelect").value;
+      saveBgCfg();
+      const btn = document.getElementById("bgStartBtn");
+      btn.disabled = true;
+      try {
+        await bgGhFetch(`/actions/workflows/translate.yml/dispatches`, {
+          method: "POST",
+          body: JSON.stringify({
+            ref: bgCfg.branch,
+            inputs: {
+              work_url: workUrl,
+              start_ep: String(parseInt(document.getElementById("bgStartEpInput").value, 10) || 1),
+              end_ep: String(parseInt(document.getElementById("bgEndEpInput").value, 10) || 0),
+              model: bgCfg.model,
+              chunk_chars: String(parseInt(document.getElementById("bgChunkInput").value, 10) || 3200),
+              quote_style: bgCfg.quote
+            }
+          })
+        });
+        toast("백그라운드 번역을 시작했습니다! 이제 앱을 꺼 두셔도 됩니다.");
+        setTimeout(bgRefreshAll, 2500);
+      } catch (e) {
+        toast(`실행 실패: ${e.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    document.getElementById("bgRefreshBtn")?.addEventListener("click", bgRefreshAll);
 
   </script>
 </body>
