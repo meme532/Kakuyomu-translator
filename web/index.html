@@ -640,6 +640,7 @@
       <div class="topbar-actions">
         <button id="loginBtn" type="button">카쿠요무 로그인</button>
         <button id="quotaBtn" type="button" class="btn-icon">사용량</button>
+        <button id="demoModeBtn" type="button" class="btn-icon">샘플</button>
         <button id="historyBtn" type="button" class="btn-icon">기록</button>
         <button id="settingsBtn" type="button" class="btn-icon">설정</button>
       </div>
@@ -668,6 +669,7 @@
                 <strong id="batchWorkTitle">소설 목차</strong>
                 <button type="button" id="openTitleCompareBtn" style="padding:3px 9px; font-size:12px; border-radius:999px;">제목 비교·확정</button>
                 <button type="button" id="openStructureBtn" style="padding:3px 9px; font-size:12px; border-radius:999px;">AI 목차 구조 분석</button>
+                <button type="button" id="openBetaOptBtn" style="padding:3px 9px; font-size:12px; border-radius:999px;">베타 · 초기 최적화</button>
               </div>
               <span id="batchCountInfo" style="color:var(--text-muted); font-size:12px;"></span>
             </div>
@@ -1150,6 +1152,74 @@
           <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
             <button type="button" id="stReviseBtn">피드백 반영해 다시 분석</button>
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 베타: AI 초기 번역 · 토큰 최적화 모달 -->
+  <div class="modal-backdrop" id="betaOptModal">
+    <div class="modal-sheet" style="max-width:680px;">
+      <div class="modal-header">
+        <span class="modal-title">베타 · 초기 번역 / 토큰 최적화</span>
+        <button type="button" id="closeBetaOptBtn">닫기</button>
+      </div>
+      <div class="modal-body">
+        <div class="hint" style="margin-top:0; margin-bottom:10px;">
+          작품: <strong id="boWorkTitle">-</strong><br />
+          샘플 원문: <strong id="boSampleInfo">-</strong>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <button type="button" id="boAnalyzeBtn" class="btn-primary">AI로 최적화안 생성</button>
+          <button type="button" id="boApplyBtn" class="btn-primary" disabled>이 최적화 적용</button>
+          <button type="button" id="boRevertBtn" class="btn-danger" style="display:none;">적용 취소 · 원래대로 복구</button>
+        </div>
+        <div id="boStatus" class="hint" style="margin:0 0 10px;">목차와 1화(또는 현재 회차) 일부를 1회 분석해 압축 프롬프트, 권장 청크 크기, 핵심 용어·말투 노트를 제안합니다. 언제든 1클릭으로 원래 설정으로 복구됩니다.</div>
+        <div id="boResultBox" style="display:none;">
+          <div style="background:var(--surface-2, #F4F7F5); border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:10px; font-size:13px; line-height:1.55;">
+            <div>장르 추정: <strong id="boGenre">-</strong></div>
+            <div>청크 크기: <span id="boChunkBefore">-</span>자 → <strong id="boChunkAfter">-</strong>자 (<span id="boCallEst">-</span>)</div>
+            <div>속도·Thinking 권장: <strong id="boSpeedRec">-</strong></div>
+            <div>시스템 프롬프트 길이(실측): <span id="boPromptBefore">-</span>자 → <strong id="boPromptAfter">-</strong>자 (<span id="boPromptDelta">-</span>)</div>
+            <div id="boNote" style="color:var(--text-muted); margin-top:4px;"></div>
+          </div>
+          <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">초압축 용어 · 인물 · 말투 노트 (번역 노트에 추가/반영됨, 직접 수정 가능)</label>
+          <textarea id="boGlossaryInput" rows="4" style="width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-size:12px; margin-bottom:10px; background:var(--surface); color:var(--text);"></textarea>
+          <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">압축 시스템 프롬프트 ([ID] 1:1 규칙 유지, 직접 수정 가능)</label>
+          <textarea id="boPromptInput" rows="6" style="width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-size:12px; background:var(--surface); color:var(--text);"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 웹 환경 샘플 체험(데모) 모달 -->
+  <div class="modal-backdrop" id="demoModal">
+    <div class="modal-sheet" style="max-width:560px;">
+      <div class="modal-header">
+        <span class="modal-title">샘플 체험 모드 (API 키·링크 불필요)</span>
+        <button type="button" id="closeDemoBtn">닫기</button>
+      </div>
+      <div class="modal-body">
+        <div class="hint" style="margin-top:0; margin-bottom:12px;">
+          원하는 유형을 고르면 번역 완료 상태의 샘플 소설을 즉시 불러옵니다. 꺾쇠↔따옴표 변환, 들여쓰기·조판 옵션, 장 제목 토글, TXT/DOC/PDF 내보내기를 API 키 없이 웹에서 바로 테스트할 수 있어요.
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
+          <button type="button" id="loadDemo1Btn" class="btn-primary" style="text-align:left; padding:10px 12px;">
+            <strong>샘플 1 · 기본 장 구분형 (4화)</strong><br />
+            <span style="font-size:12px; opacity:0.88;">2개 장 × 2화 · 장 첫 화 가운데 정렬 배너 + 전역 화수(제 1~4 화) 테스트</span>
+          </button>
+          <button type="button" id="loadDemo2Btn" class="btn-primary" style="text-align:left; padding:10px 12px;">
+            <strong>샘플 2 · 장 없음 + 시점 표기형 (3화)</strong><br />
+            <span style="font-size:12px; opacity:0.88;">표지에만 작품 제목 출력 · 제3화(언니 시점) 유지 테스트</span>
+          </button>
+          <button type="button" id="loadDemo3Btn" class="btn-primary" style="text-align:left; padding:10px 12px;">
+            <strong>샘플 3 · 회차별 장 포함 + 외전형 (5화)</strong><br />
+            <span style="font-size:12px; opacity:0.88;">프롤로그 + 1장(2화) + 외전 + 2장(1화 리셋) 자동 분리 테스트</span>
+          </button>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:10px; border-top:1px solid var(--border);">
+          <span style="font-size:12px; color:var(--text-muted);">샘플은 <code>demo://</code> 전용 주소로 분리됩니다.</span>
+          <button type="button" id="clearDemoBtn" class="btn-danger" style="font-size:12px;">샘플 데이터 지우기</button>
         </div>
       </div>
     </div>
@@ -3939,24 +4009,42 @@
     // ===== AI 목차 구조 분석 · 확정 · 피드백 재분석 =====
     let stContext = { url: "", origTitle: "", episodes: [], draftPlan: null };
 
+    function cleanTocEpisodeTitle(raw) {
+      let s = String(raw || "").trim();
+      // 카쿠요무 DOM 폴백에서 붙어 오는 날짜/상대시간 제거
+      s = s.replace(/\s*\d{4}年\d{1,2}月\d{1,2}日\s*公開\s*$/g, "");
+      s = s.replace(/\s*\d+\s*(?:秒|分|時間|日|週間|か月|ヶ月|年)前\s*$/g, "");
+      s = s.replace(/\s*公開\s*$/g, "");
+      return s.replace(/\s+/g, " ").trim();
+    }
+
     function getStructureSourceEpisodes() {
-      if (batchState.episodes && batchState.episodes.length) {
-        return batchState.episodes.map((ep, i) => ({
-          idx: ep.episodeIndex || ep.globalIndex || (i + 1),
-          url: ep.url || "",
-          chapterTitle: ep.chapterTitle || "",
-          titleOrig: ep.title || ep.titleOrig || "",
-          titleKo: ep.titleKo || ""
-        }));
+      const rawList = (batchState.episodes && batchState.episodes.length)
+        ? batchState.episodes.map((ep, i) => ({
+            idx: ep.episodeIndex || ep.globalIndex || (i + 1),
+            url: ep.url || "",
+            chapterTitle: cleanTocEpisodeTitle(ep.chapterTitle || ""),
+            titleOrig: cleanTocEpisodeTitle(ep.title || ep.titleOrig || ""),
+            titleKo: cleanTocEpisodeTitle(ep.titleKo || "")
+          }))
+        : getAllSavedForCurrentWork().map((ep, i) => ({
+            idx: ep.episodeIndex || (i + 1),
+            url: ep.url || "",
+            chapterTitle: cleanTocEpisodeTitle(ep.chapterTitle || ""),
+            titleOrig: cleanTocEpisodeTitle(ep.titleOrig || ep.title || ""),
+            titleKo: cleanTocEpisodeTitle(ep.titleKo || "")
+          }));
+
+      // 같은 에피소드 URL 중복 제거 (상단 "최신화 N분전" 배지 중복 방지)
+      const seenUrl = new Set();
+      const filtered = [];
+      for (const ep of rawList) {
+        const key = ep.url ? normalizeEpUrl(ep.url) : "";
+        if (key && seenUrl.has(key)) continue;
+        if (key) seenUrl.add(key);
+        filtered.push(ep);
       }
-      const saved = getAllSavedForCurrentWork();
-      return saved.map((ep, i) => ({
-        idx: ep.episodeIndex || (i + 1),
-        url: ep.url || "",
-        chapterTitle: ep.chapterTitle || "",
-        titleOrig: ep.titleOrig || ep.title || "",
-        titleKo: ep.titleKo || ""
-      }));
+      return filtered.map((ep, i) => ({ ...ep, idx: i + 1 }));
     }
 
     function modeLabelKo(mode) {
@@ -4010,7 +4098,9 @@
       document.getElementById("stFeedbackInput").value = "";
       document.getElementById("stStatus").textContent = locked
         ? "저장된 AI 목차 구조를 불러왔습니다. 수정 사항이 있다면 아래 피드백 칸에 적고 다시 분석하세요."
-        : "'AI로 전체 목차 분석'을 누르면 Gemini가 전체 제목 흐름을 보고 장 구분·화수 리셋·프롤로그/외전 예외를 판단합니다.";
+        : ((cfg.geminiModel || "").includes("lite")
+            ? "현재 경량(flash-lite) 모델입니다. 30화 이상은 줄 밀림이 생길 수 있으니 설정에서 gemini-3.8-flash 이상을 권장합니다."
+            : "'AI로 전체 목차 분석'을 누르면 Gemini가 전체 제목 흐름을 보고 장 구분·화수 리셋·프롤로그/외전 예외를 판단합니다.");
       renderStructurePlanPreview(locked);
       document.getElementById("structureModal").classList.add("open");
     }
@@ -4057,7 +4147,8 @@
 4. chapterTitle은 해당 화가 속한 한국어 장 제목(모든 소속 화에 기입해 중간 화 단일 저장 토글에 활용).
 5. chapterBanner는 **각 장이 시작하는 첫 화에만** 한국어 장 제목(예: "제1장 · 바다 냄새가 닿지 않는" 또는 번역된 장 제목)을 기입하고, 같은 장의 나머지 화는 ""로 비워 두세요.
 6. 한국어 장 제목과 소제목은 자연스럽게 번역하세요.
-7. 마크다운 설명 없이 아래 JSON 스키마만 출력하세요:
+7. 입력 목록의 모든 idx(1..N)를 **중복·누락·순서 변경 없이 정확히 1:1**로 출력하세요. 부가 표기("(姉視点)" 등)가 있는 화의 위치가 절대 밀리지 않도록 각 idx 원문과 직접 대조하세요.
+8. 마크다운 설명 없이 아래 JSON 스키마만 출력하세요:
 {
   "mode": "native_chapter" | "flat" | "embedded_chapter",
   "reasoning": "한국어 1~2문장으로 판단 이유",
@@ -4084,20 +4175,28 @@
           throw new Error("AI 응답에서 episodes 배열을 찾지 못했습니다.");
         }
 
-        // Map original url/origTitle back onto each entry for rock-solid matching
-        const byIdx = new Map(eps.map(e => [Number(e.idx), e]));
-        const normalizedEpisodes = parsed.episodes.map((item, i) => {
-          const idxNum = Number(item.idx) || (i + 1);
-          const origEp = byIdx.get(idxNum) || eps[i] || {};
+        // 중복·밀림 방지: 입력 eps의 idx 1..N 기준으로 엄격히 1:1 매핑
+        const aiByIdx = new Map();
+        parsed.episodes.forEach(item => {
+          const idxNum = Number(item && item.idx);
+          if (Number.isFinite(idxNum) && idxNum >= 1 && idxNum <= eps.length) {
+            aiByIdx.set(idxNum, item);
+          }
+        });
+        let matchedCount = 0;
+        const normalizedEpisodes = eps.map((origEp, i) => {
+          const idxNum = origEp.idx;
+          const item = aiByIdx.get(idxNum);
+          if (item) matchedCount += 1;
           return {
             idx: idxNum,
             url: origEp.url || "",
             origTitle: origEp.titleOrig || "",
-            role: String(item.role || "main"),
-            chapterTitle: String(item.chapterTitle || item.chapterBanner || "").trim(),
-            chapterBanner: String(item.chapterBanner || "").trim(),
-            epLabel: String(item.epLabel || "").trim(),
-            displayTitle: String(item.displayTitle || "").trim()
+            role: item ? String(item.role || "main") : "main",
+            chapterTitle: item ? String(item.chapterTitle || item.chapterBanner || "").trim() : origEp.chapterTitle,
+            chapterBanner: item ? String(item.chapterBanner || "").trim() : "",
+            epLabel: item ? String(item.epLabel || "").trim() : `제 ${idxNum} 화`,
+            displayTitle: item ? String(item.displayTitle || "").trim() : ""
           };
         });
 
@@ -4109,7 +4208,10 @@
         };
         stContext.draftPlan = finalPlan;
         renderStructurePlanPreview(finalPlan);
-        statusEl.textContent = "분석이 완료되었습니다! 아래 표를 확인하고 괜찮으면 '이 구조 확정·저장'을 눌러주세요.";
+        const mismatchNote = (matchedCount !== eps.length || parsed.episodes.length !== eps.length)
+          ? ` (주의: AI 응답 ${parsed.episodes.length}개 / 실제 ${eps.length}화 — flash-lite 대신 gemini-3.8-flash 이상 사용을 권장합니다)`
+          : "";
+        statusEl.textContent = `분석이 완료되었습니다! 아래 표를 확인하고 괜찮으면 '이 구조 확정·저장'을 눌러주세요.${mismatchNote}`;
       } catch (e) {
         statusEl.textContent = `분석 실패: ${e.message || e}`;
         toast(`목차 분석 실패: ${e.message || e}`);
@@ -4146,6 +4248,510 @@
       renderStructurePlanPreview(null);
       document.getElementById("stStatus").textContent = "초기화되었습니다. 이제 기본 자동 규칙이 적용됩니다.";
       toast("AI 목차 구조를 초기화했습니다.");
+    });
+
+  
+    // ===== 베타: AI 초기 번역 · 토큰 최적화 (1클릭 백업/복구 지원) =====
+    const BETA_OPT_BACKUP_KEY = "kakuyomu_beta_opt_backup_v1";
+    let boContext = { origTitle: "", sampleText: "", recommendedChunkChars: 3000, recommendedThinking: "", recommendedTemp: null };
+
+    function getBetaOptBackup() {
+      try { return JSON.parse(localStorage.getItem(BETA_OPT_BACKUP_KEY) || "null"); } catch (e) { return null; }
+    }
+    function setBetaOptBackup(obj) {
+      try {
+        if (obj) localStorage.setItem(BETA_OPT_BACKUP_KEY, JSON.stringify(obj));
+        else localStorage.removeItem(BETA_OPT_BACKUP_KEY);
+      } catch (e) {}
+    }
+
+    function getBetaSampleEpisodeText() {
+      const candidates = [];
+      if (currentEpisode && Array.isArray(currentEpisode.parasOrig) && currentEpisode.parasOrig.length) {
+        candidates.push(currentEpisode);
+      }
+      const saved = getAllSavedForCurrentWork();
+      if (saved.length && Array.isArray(saved[0].parasOrig) && saved[0].parasOrig.length) {
+        candidates.push(saved[0]);
+      }
+      const pick = candidates[0];
+      if (!pick) return { text: "", label: "없음 (목차 제목만으로 분석)" };
+      const joined = pick.parasOrig.map(p => String(p || "").trim()).filter(Boolean).join("\n").slice(0, 2600);
+      const epNum = pick.episodeIndex ? `${pick.episodeIndex}화` : "현재 회차";
+      return { text: joined, label: `${epNum} 원문 ${joined.length}자 사용` };
+    }
+
+    function updateBetaPromptStats() {
+      const curLen = (cfg.systemPrompt || "").length;
+      const newLen = (document.getElementById("boPromptInput").value || "").length;
+      document.getElementById("boPromptBefore").textContent = String(curLen);
+      document.getElementById("boPromptAfter").textContent = String(newLen);
+      if (curLen > 0) {
+        const pct = Math.round(((curLen - newLen) / curLen) * 100);
+        document.getElementById("boPromptDelta").textContent = pct >= 0 ? `약 ${pct}% 단축` : `약 ${Math.abs(pct)}% 증가`;
+      } else {
+        document.getElementById("boPromptDelta").textContent = "-";
+      }
+    }
+
+    function openBetaOptModal() {
+      const orig = (batchState.workTitle || currentEpisode?.workTitle || "").trim();
+      if (!orig) return toast("먼저 소설 목차나 회차를 불러와 주세요.");
+      const sample = getBetaSampleEpisodeText();
+      boContext = { origTitle: orig, sampleText: sample.text, recommendedChunkChars: Number(cfg.chunkChars) || 3000 };
+      document.getElementById("boWorkTitle").textContent = orig;
+      document.getElementById("boSampleInfo").textContent = sample.label;
+      document.getElementById("boRevertBtn").style.display = getBetaOptBackup() ? "inline-flex" : "none";
+      document.getElementById("boResultBox").style.display = "none";
+      document.getElementById("boApplyBtn").disabled = true;
+      document.getElementById("boStatus").textContent = getBetaOptBackup()
+        ? "현재 베타 최적화 설정이 적용된 상태입니다. 다시 분석하거나 '적용 취소 · 원래대로 복구'를 누를 수 있습니다."
+        : "'AI로 최적화안 생성'을 누르면 작품 특성에 맞춘 압축 프롬프트, 권장 청크 크기, 핵심 용어 노트를 제안합니다.";
+      document.getElementById("betaOptModal").classList.add("open");
+    }
+
+    async function runBetaOptimization() {
+      const btn = document.getElementById("boAnalyzeBtn");
+      const statusEl = document.getElementById("boStatus");
+      btn.disabled = true;
+      statusEl.textContent = "Gemini가 작품 정보와 샘플을 분석해 최적화안을 생성 중입니다...";
+      try {
+        const eps = getStructureSourceEpisodes().slice(0, 40);
+        const tocSample = eps.map(e => `${e.idx}. ${e.titleOrig}`).join("\n");
+        const curPrompt = cfg.systemPrompt || DEFAULT_PROMPT;
+        const curChunk = Number(cfg.chunkChars) || 3000;
+
+        const sys = `당신은 웹소설 AI 번역 비용·품질 최적화 엔지니어입니다.
+작품 제목, 목차 일부, 본문 샘플, 현재 시스템 프롬프트를 보고 **순수 JSON**으로만 응답하세요.
+
+목표:
+1. 이후 수십 화 번역에서 매 청크마다 반복 전송되는 systemPrompt를 핵심 규칙("[ID] 번역문" 1:1 유지, 한국어 자연스러움, 작품 톤)만 남겨 짧고 강하게 압축하세요.
+2. sample과 목차에서 확인되는 고유명사/인물/말투만 아주 짧게 compactGlossary에 정리하세요(확인 안 된 내용은 추측 금지).
+3. 대화 위주면 호출 수를 줄이고 속도를 높일 수 있는 조금 큰 청크(3400~4800), 밀도 높은 묘사/긴 문장이면 끊김·재시도를 막는 안전한 크기(2200~3000)로 recommendedChunkChars를 제안하세요.
+4. 속도 최적화를 위해 thinkingLevel("" = 끔 권장, 복잡한 추리/고전 문체일 때만 "low")과 temperature(0.3~0.7), 그리고 1줄 속도 팁(speedTip)을 제안하세요.
+5. estimatedSavingsNote에는 **기대 효과(토큰·호출 수·속도)와 한계(후반 신규 인물 미반영, 1화만 번역 시 이득 적음)**를 솔직하게 1~2문장으로 적으세요.
+
+출력 스키마:
+{
+  "genre": "간단한 장르",
+  "recommendedChunkChars": 3600,
+  "recommendedThinking": "" | "low",
+  "recommendedTemp": 0.5,
+  "speedTip": "최소 콜·속도·퀄리티 균형 팁 1줄",
+  "compactGlossary": "짧은 용어/인물/말투 정리",
+  "compactPrompt": "압축된 한국어 시스템 프롬프트 ([ID] 1:1 규칙 필수 포함)",
+  "estimatedSavingsNote": "솔직한 효과·한계 1~2문장"
+}`;
+
+        const userMsg = `작품 원제: ${boContext.origTitle}
+현재 chunkChars: ${curChunk}
+현재 systemPrompt (${curPrompt.length}자):
+${curPrompt}
+
+[목차 일부]
+${tocSample || "(목차 없음)"}
+
+[본문 샘플]
+${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만 보수적으로 제안)"}`;
+
+        const raw = await callAI(sys, userMsg);
+        const parsed = extractJsonObject(raw);
+        const recChunk = Math.max(1200, Math.min(5500, Number(parsed.recommendedChunkChars) || curChunk));
+        const recThink = parsed.recommendedThinking === "low" ? "low" : "";
+        const recTemp = Number.isFinite(Number(parsed.recommendedTemp)) ? Math.max(0.1, Math.min(1.0, Number(parsed.recommendedTemp))) : null;
+        boContext.recommendedChunkChars = recChunk;
+        boContext.recommendedThinking = recThink;
+        boContext.recommendedTemp = recTemp;
+
+        const refChars = 10000;
+        const callsBefore = Math.ceil(refChars / curChunk);
+        const callsAfter = Math.ceil(refChars / recChunk);
+        document.getElementById("boCallEst").textContent = `1만자당 약 ${callsBefore}콜 → ${callsAfter}콜`;
+        const thinkLabel = recThink === "low" ? "Thinking low" : "Thinking 끔(빠름)";
+        const tempLabel = recTemp !== null ? ` · Temp ${recTemp}` : "";
+        const tipStr = parsed.speedTip ? ` — ${String(parsed.speedTip)}` : "";
+        document.getElementById("boSpeedRec").textContent = `${thinkLabel}${tempLabel}${tipStr}`;
+
+        document.getElementById("boGenre").textContent = String(parsed.genre || "-");
+        document.getElementById("boChunkBefore").textContent = String(curChunk);
+        document.getElementById("boChunkAfter").textContent = String(recChunk);
+        document.getElementById("boNote").textContent = String(parsed.estimatedSavingsNote || "");
+        document.getElementById("boGlossaryInput").value = String(parsed.compactGlossary || "").trim();
+        document.getElementById("boPromptInput").value = String(parsed.compactPrompt || curPrompt).trim();
+        updateBetaPromptStats();
+
+        document.getElementById("boResultBox").style.display = "block";
+        document.getElementById("boApplyBtn").disabled = false;
+        statusEl.textContent = "최적화안이 준비되었습니다! 내용을 확인·수정한 뒤 '이 최적화 적용'을 누르세요.";
+      } catch (e) {
+        statusEl.textContent = `분석 실패: ${e.message || e}`;
+        toast(`초기 최적화 실패: ${e.message || e}`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById("openBetaOptBtn")?.addEventListener("click", openBetaOptModal);
+    document.getElementById("closeBetaOptBtn")?.addEventListener("click", () => {
+      document.getElementById("betaOptModal").classList.remove("open");
+    });
+    document.getElementById("boAnalyzeBtn")?.addEventListener("click", runBetaOptimization);
+    document.getElementById("boPromptInput")?.addEventListener("input", updateBetaPromptStats);
+    document.getElementById("boApplyBtn")?.addEventListener("click", () => {
+      if (!getBetaOptBackup()) {
+        setBetaOptBackup({
+          chunkChars: cfg.chunkChars,
+          systemPrompt: cfg.systemPrompt,
+          transNote: cfg.transNote,
+          thinkingLevel: cfg.thinkingLevel,
+          temperature: cfg.temperature
+        });
+      }
+      const newPrompt = document.getElementById("boPromptInput").value.trim();
+      const newGloss = document.getElementById("boGlossaryInput").value.trim();
+      if (newPrompt) cfg.systemPrompt = newPrompt;
+      if (boContext.recommendedChunkChars) cfg.chunkChars = boContext.recommendedChunkChars;
+      cfg.thinkingLevel = boContext.recommendedThinking || "";
+      if (boContext.recommendedTemp !== null) cfg.temperature = boContext.recommendedTemp;
+      if (newGloss) {
+        const curNote = String(cfg.transNote || "").trim();
+        cfg.transNote = curNote && !curNote.includes(newGloss)
+          ? `${curNote}\n\n[베타 최적화 용어집]\n${newGloss}`
+          : (curNote || `[베타 최적화 용어집]\n${newGloss}`);
+      }
+      saveCfg();
+      document.getElementById("boRevertBtn").style.display = "inline-flex";
+      toast("베타 최적화 설정을 적용했습니다! 언제든 '원래대로 복구'할 수 있습니다.");
+      document.getElementById("betaOptModal").classList.remove("open");
+    });
+    document.getElementById("boRevertBtn")?.addEventListener("click", () => {
+      const bak = getBetaOptBackup();
+      if (!bak) return toast("복구할 이전 설정 백업이 없습니다.");
+      cfg.chunkChars = bak.chunkChars;
+      cfg.systemPrompt = bak.systemPrompt;
+      cfg.transNote = bak.transNote;
+      if ("thinkingLevel" in bak) cfg.thinkingLevel = bak.thinkingLevel;
+      if ("temperature" in bak) cfg.temperature = bak.temperature;
+      saveCfg();
+      setBetaOptBackup(null);
+      document.getElementById("boRevertBtn").style.display = "none";
+      toast("적용 전 원래 설정(프롬프트·청크·번역 노트)으로 복구했습니다.");
+      document.getElementById("betaOptModal").classList.remove("open");
+    });
+
+  
+    // ===== 웹 환경 샘플 체험(데모) 모드 =====
+    const DEMO_WORKS = {
+      native: {
+        workId: "demo-native-1",
+        workTitle: "放課後、図書室の窓辺で",
+        workTitleKo: "방과 후, 도서실 창가에서",
+        episodes: [
+          {
+            episodeIndex: 1,
+            url: "demo://works/demo-native-1/episodes/1",
+            chapterTitle: "春の約束",
+            chapterTitleKo: "봄의 약속",
+            isFirstInChapter: true,
+            titleOrig: "第1話",
+            titleKo: "제1화",
+            parasOrig: [
+              "「また今日もここにいるんだね」",
+              "窓から差し込む西日が、机の上に置かれた文庫本を淡いオレンジ色に染めていた。",
+              "『君が貸してくれた本』のしおりが、ちょうど半分を過ぎたところで揺れている。",
+              "私はゆっくりと顔を上げ、笑いかける彼女を見つめた。"
+            ],
+            parasKo: [
+              "「오늘도 또 여기 있네」",
+              "창문으로 스며든 저녁 햇살이 책상 위에 놓인 문고본을 옅은 주황빛으로 물들이고 있었다.",
+              "『네가 빌려준 책』에 끼워 둔 책갈피가 딱 절반을 넘긴 지점에서 흔들리고 있다.",
+              "나는 천천히 고개를 들어, 미소 지으며 다가오는 그녀를 바라보았다."
+            ]
+          },
+          {
+            episodeIndex: 2,
+            url: "demo://works/demo-native-1/episodes/2",
+            chapterTitle: "春の約束",
+            chapterTitleKo: "봄의 약속",
+            isFirstInChapter: false,
+            titleOrig: "第2話",
+            titleKo: "제2화",
+            parasOrig: [
+              "「ねえ、今度の日曜日、少しだけ時間ある？」",
+              "少し照れたように指先で髪の毛をいじる仕草が、やけに可愛らしく見えた。",
+              "断る理由なんて、最初からどこにもなかった。"
+            ],
+            parasKo: [
+              "「있잖아, 이번 주 일요일에 잠깐 시간 돼?」",
+              "조금 쑥스러운 듯 손끝으로 머리카락을 만지작거리는 모습이 유난히 사랑스러워 보였다.",
+              "거절할 이유 따위는 처음부터 어디에도 없었다."
+            ]
+          },
+          {
+            episodeIndex: 3,
+            url: "demo://works/demo-native-1/episodes/3",
+            chapterTitle: "夏の夕立",
+            chapterTitleKo: "여름의 소나기",
+            isFirstInChapter: true,
+            titleOrig: "第3話",
+            titleKo: "제3화",
+            parasOrig: [
+              "梅雨明けを告げるみたいに、突然大粒の雨が窓ガラスを叩き始めた。",
+              "「傘、持ってきてないでしょ。一緒に帰ろう」",
+              "差し出された透明なビニール傘が、少しだけ頼もしく見えた。"
+            ],
+            parasKo: [
+              "장마의 끝을 알리듯 갑자기 굵은 빗방울이 창유리를 두드리기 시작했다.",
+              "「우산, 안 가져왔지? 같이 가자」",
+              "내밀어진 투명한 비닐우산이 조금은 든든하게 느껴졌다."
+            ]
+          },
+          {
+            episodeIndex: 4,
+            url: "demo://works/demo-native-1/episodes/4",
+            chapterTitle: "夏の夕立",
+            chapterTitleKo: "여름의 소나기",
+            isFirstInChapter: false,
+            titleOrig: "第4話",
+            titleKo: "제4화",
+            parasOrig: [
+              "アスファルトから立ち上る雨の匂いが、二人の距離を少しだけ近づけた。",
+              "「『明日も晴れるといいね』って、さっきの続き、聞かせて」",
+              "私は笑って、傘をそっと彼女の方へ傾けた。"
+            ],
+            parasKo: [
+              "아스팔트에서 피어오르는 비 냄새가 두 사람의 거리를 조금 더 좁혀 놓았다.",
+              "「『내일도 맑았으면 좋겠네』라고, 아까 하던 이야기 마저 들려줘」",
+              "나는 웃으며 우산을 슬그머니 그녀 쪽으로 기울였다."
+            ]
+          }
+        ]
+      },
+      flat: {
+        workId: "demo-flat-2",
+        workTitle: "何度もやり直した雨の朝（第一部）",
+        workTitleKo: "몇 번이나 다시 시작한 비 오는 아침 (제1부)",
+        episodes: [
+          {
+            episodeIndex: 1,
+            url: "demo://works/demo-flat-2/episodes/1",
+            chapterTitle: "",
+            chapterTitleKo: "",
+            isFirstInChapter: false,
+            titleOrig: "何度もやり直した雨の朝（第一部）",
+            titleKo: "몇 번이나 다시 시작한 비 오는 아침 (제1부)",
+            parasOrig: [
+              "目覚まし時計が鳴る三分前、私はいつも同じ天井を見つめて目を覚ます。",
+              "「また、この朝からなんだね」",
+              "窓の外は、昨日と寸分違わぬ灰色の雨模様だった。"
+            ],
+            parasKo: [
+              "알람이 울리기 3분 전, 나는 언제나 똑같은 천장을 바라보며 눈을 뜬다.",
+              "「또, 이 아침부터구나」",
+              "창밖은 어제와 한 치도 다르지 않은 잿빛 비가 내리고 있었다."
+            ]
+          },
+          {
+            episodeIndex: 2,
+            url: "demo://works/demo-flat-2/episodes/2",
+            chapterTitle: "",
+            chapterTitleKo: "",
+            isFirstInChapter: false,
+            titleOrig: "何度もやり直した雨の朝（第一部）",
+            titleKo: "몇 번이나 다시 시작한 비 오는 아침 (제1부)",
+            parasOrig: [
+              "玄関のドアを開けた瞬間、冷たい風が頬を撫でた。",
+              "今度こそ、違う選択をしてみようと思った。"
+            ],
+            parasKo: [
+              "현관문을 여는 순간 차가운 바람이 뺨을 스쳤다.",
+              "이번에는야말로 다른 선택을 해 보자고 생각했다."
+            ]
+          },
+          {
+            episodeIndex: 3,
+            url: "demo://works/demo-flat-2/episodes/3",
+            chapterTitle: "",
+            chapterTitleKo: "",
+            isFirstInChapter: false,
+            titleOrig: "第3話(姉視点)",
+            titleKo: "제3화(언니 시점)",
+            parasOrig: [
+              "妹が何かを隠していることは、最初から気づいていた。",
+              "「『大丈夫』なんて、嘘をつかないで」",
+              "今度こそ、この手を離さないと決めた。"
+            ],
+            parasKo: [
+              "동생이 무언가를 숨기고 있다는 건 처음부터 알고 있었다.",
+              "「『괜찮아』 같은 거짓말은 하지 마」",
+              "이번에는야말로 이 손을 놓지 않겠다고 다짐했다."
+            ]
+          }
+        ]
+      },
+      embedded: {
+        workId: "demo-emb-3",
+        workTitle: "潮風のノート",
+        workTitleKo: "바닷바람의 노트",
+        episodes: [
+          {
+            episodeIndex: 1,
+            url: "demo://works/demo-emb-3/episodes/1",
+            chapterTitle: "",
+            chapterTitleKo: "",
+            isFirstInChapter: false,
+            titleOrig: "『はじまり』",
+            titleKo: "『시작』",
+            parasOrig: [
+              "海沿いの小さな駅に降り立つと、潮の匂いが胸いっぱいに広がった。",
+              "これが、長い夏の最初のページだった。"
+            ],
+            parasKo: [
+              "바닷가의 작은 역에 내리자 짠 바닷바람 냄새가 가슴 가득 퍼졌다.",
+              "이것이 길고 긴 여름의 첫 번째 페이지였다."
+            ]
+          },
+          {
+            episodeIndex: 2,
+            url: "demo://works/demo-emb-3/episodes/2",
+            chapterTitle: "",
+            chapterTitleKo: "",
+            isFirstInChapter: false,
+            titleOrig: "一章『潮の匂いが届かない』 その一",
+            titleKo: "1장 『바다 냄새가 닿지 않는』 그 1",
+            parasOrig: [
+              "「このノート、まだ覚えている？」",
+              "机の引き出しの奥から、古びた青い表紙が見えた。"
+            ],
+            parasKo: [
+              "「이 노트, 아직 기억하고 있어?」",
+              "책상 서랍 깊숙한 곳에서 낡은 파란색 표지가 보였다."
+            ]
+          },
+          {
+            episodeIndex: 3,
+            url: "demo://works/demo-emb-3/episodes/3",
+            chapterTitle: "",
+            chapterTitleKo: "",
+            isFirstInChapter: false,
+            titleOrig: "一章『潮の匂いが届かない』 その二",
+            titleKo: "1장 『바다 냄새가 닿지 않는』 그 2",
+            parasOrig: [
+              "波の音だけが、静かな教室の隅まで響いていた。",
+              "言葉にできない想いを、そっと余白に書き留める。"
+            ],
+            parasKo: [
+              "파도 소리만이 고요한 교실 구석까지 울려 퍼지고 있었다.",
+              "말로 다 하지 못한 마음을 조심스레 여백에 적어 둔다."
+            ]
+          },
+          {
+            episodeIndex: 4,
+            url: "demo://works/demo-emb-3/episodes/4",
+            chapterTitle: "",
+            chapterTitleKo: "",
+            isFirstInChapter: false,
+            titleOrig: "番外編 放課後の寄り道",
+            titleKo: "번외편 방과 후의 딴길",
+            parasOrig: [
+              "「たまには、いつもと違う道で帰ろうよ」",
+              "夕焼けに染まる商店街で、私たちは冷たいラムネを分け合った。"
+            ],
+            parasKo: [
+              "「가끔은 평소와 다른 길로 돌아가자」",
+              "노을에 물든 상점가에서 우리는 시원한 라무네를 나누어 마셨다."
+            ]
+          },
+          {
+            episodeIndex: 5,
+            url: "demo://works/demo-emb-3/episodes/5",
+            chapterTitle: "",
+            chapterTitleKo: "",
+            isFirstInChapter: false,
+            titleOrig: "二章『夏の終わり』 その一",
+            titleKo: "2장 『여름의 끝』 그 1",
+            parasOrig: [
+              "八月も終わりに近づき、セミの声が少しだけ静かになった。",
+              "「『また来年』って約束、忘れないからね」"
+            ],
+            parasKo: [
+              "8월도 끝나 가면서 매미 소리가 조금씩 잦아들었다.",
+              "「『내년에 또』라는 약속, 잊지 않을 거니까」"
+            ]
+          }
+        ]
+      }
+    };
+
+    function loadDemoWork(kind) {
+      const demo = DEMO_WORKS[kind];
+      if (!demo) return;
+      const items = demo.episodes.map(ep => ({
+        ...ep,
+        workTitle: demo.workTitle,
+        workTitleKo: demo.workTitleKo,
+        savedAt: Date.now()
+      }));
+      cache = cache.filter(c => !(c.url && c.url.startsWith(`demo://works/${demo.workId}/`)));
+      items.forEach(it => cache.unshift(it));
+      saveCache();
+
+      workTitleCache[demo.workTitle] = demo.workTitleKo;
+      saveWorkTitles();
+
+      batchState.workTitle = demo.workTitle;
+      batchState.episodes = items.map(it => ({
+        url: it.url,
+        title: it.titleOrig,
+        titleOrig: it.titleOrig,
+        titleKo: it.titleKo,
+        chapterTitle: it.chapterTitle,
+        chapterTitleKo: it.chapterTitleKo,
+        episodeIndex: it.episodeIndex,
+        globalIndex: it.episodeIndex,
+        isFirstInChapter: it.isFirstInChapter
+      }));
+      batchState.results = items.slice();
+
+      const bp = document.getElementById("batchPanel");
+      if (bp) bp.style.display = "block";
+      const bwt = document.getElementById("batchWorkTitle");
+      if (bwt) bwt.textContent = demo.workTitleKo;
+      const bci = document.getElementById("batchCountInfo");
+      if (bci) bci.textContent = `샘플 ${items.length}화`;
+      const urlIn = document.getElementById("urlInput");
+      if (urlIn) urlIn.value = items[0].url;
+
+      renderBatchTocGrid();
+      renderEpisode(items[0]);
+      setStatus(`샘플 체험 모드: '${demo.workTitleKo}' (${items.length}화) 로드 완료 — API 키 없이 바로 변환·저장·PDF 테스트 가능`);
+      document.getElementById("demoModal").classList.remove("open");
+      toast(`샘플 ${items.length}화를 불러왔습니다!`);
+    }
+
+    document.getElementById("demoModeBtn")?.addEventListener("click", () => {
+      document.getElementById("demoModal").classList.add("open");
+    });
+    document.getElementById("closeDemoBtn")?.addEventListener("click", () => {
+      document.getElementById("demoModal").classList.remove("open");
+    });
+    document.getElementById("loadDemo1Btn")?.addEventListener("click", () => loadDemoWork("native"));
+    document.getElementById("loadDemo2Btn")?.addEventListener("click", () => loadDemoWork("flat"));
+    document.getElementById("loadDemo3Btn")?.addEventListener("click", () => loadDemoWork("embedded"));
+    document.getElementById("clearDemoBtn")?.addEventListener("click", () => {
+      cache = cache.filter(c => !(c.url && c.url.startsWith("demo://")));
+      saveCache();
+      if (currentEpisode && currentEpisode.url && currentEpisode.url.startsWith("demo://")) {
+        currentEpisode = null;
+      }
+      if (batchState.episodes.some(e => e.url && e.url.startsWith("demo://"))) {
+        batchState.episodes = [];
+        batchState.results = [];
+        batchState.workTitle = "";
+        renderBatchTocGrid();
+      }
+      toast("샘플 데이터를 모두 지웠습니다.");
+      document.getElementById("demoModal").classList.remove("open");
     });
 
   </script>

@@ -712,14 +712,21 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                   if (episodes.length === 0) {
                     const seen = new Set();
                     let globalEp = 0;
-                    document.querySelectorAll('a[href*="/works/"][href*="/episodes/"]').forEach(a => {
-                      const href = a.href.split('#')[0];
+                    const links = document.querySelectorAll('.widget-toc-episode a[href*="/episodes/"], a[href*="/works/"][href*="/episodes/"]');
+                    links.forEach(a => {
+                      const href = a.href.split('#')[0].split('?')[0];
                       if (seen.has(href)) return;
+                      const rawTxt = (a.textContent || '').replace(/\s+/g, ' ').trim();
+                      if (/\d+\s*(?:秒|分|時間|日|週間|か月|ヶ月|年)前/.test(rawTxt)) return;
                       seen.add(href);
+                      const cleanTxt = rawTxt
+                        .replace(/\s*\d{4}年\d{1,2}月\d{1,2}日\s*公開\s*$/g, '')
+                        .replace(/\s*公開\s*$/g, '')
+                        .trim();
                       globalEp += 1;
                       episodes.push({
                         url: href,
-                        title: (a.textContent || '').trim() || ('Episode ' + globalEp),
+                        title: cleanTxt || ('Episode ' + globalEp),
                         chapterTitle: '',
                         chapterIndex: 0,
                         episodeIndex: globalEp,
