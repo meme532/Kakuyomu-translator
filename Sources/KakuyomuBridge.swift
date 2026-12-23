@@ -716,12 +716,12 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                     links.forEach(a => {
                       const href = a.href.split('#')[0].split('?')[0];
                       if (seen.has(href)) return;
-                      const rawTxt = (a.textContent || '').replace(/\s+/g, ' ').trim();
-                      if (/\d+\s*(?:秒|分|時間|日|週間|か月|ヶ月|年)前/.test(rawTxt)) return;
+                      const rawTxt = (a.textContent || '').replace(/\\s+/g, ' ').trim();
+                      if (/\\d+\\s*(?:秒|分|時間|日|週間|か月|ヶ月|年)前/.test(rawTxt)) return;
                       seen.add(href);
                       const cleanTxt = rawTxt
-                        .replace(/\s*\d{4}年\d{1,2}月\d{1,2}日\s*公開\s*$/g, '')
-                        .replace(/\s*公開\s*$/g, '')
+                        .replace(/\\s*\\d{4}年\\d{1,2}月\\d{1,2}日\\s*公開\\s*$/g, '')
+                        .replace(/\\s*公開\\s*$/g, '')
                         .trim();
                       globalEp += 1;
                       episodes.push({
