@@ -29,6 +29,29 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
                 self.resolve(reqId: reqId, ok: true, payload: ["loggedIn": loggedIn])
             }
 
+        case "getKakuyomuCookie":
+            let copyToClipboard = (body["copy"] as? Bool) ?? false
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
+                let matched = cookies.filter { cookie in
+                    let domain = cookie.domain.lowercased()
+                    return domain == "kakuyomu.jp" || domain.hasSuffix(".kakuyomu.jp")
+                }
+                let header = matched
+                    .sorted { $0.name < $1.name }
+                    .map { "\($0.name)=\($0.value)" }
+                    .joined(separator: "; ")
+                DispatchQueue.main.async {
+                    if copyToClipboard && !header.isEmpty {
+                        UIPasteboard.general.string = header
+                    }
+                    self.resolve(reqId: reqId, ok: true, payload: [
+                        "cookie": header,
+                        "count": matched.count,
+                        "copied": copyToClipboard && !header.isEmpty
+                    ])
+                }
+            }
+
         case "logout":
             clearKakuyomuCookies {
                 self.resolve(reqId: reqId, ok: true, payload: ["loggedIn": false])
