@@ -16,13 +16,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install XcodeGen (fast)
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-          HOMEBREW_NO_ENV_HINTS: "1"
+      - name: Install XcodeGen (prebuilt binary, ~2s)
         run: |
-          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+            unzip -qo /tmp/xcodegen.zip -d /tmp/xcodegen_bin
+            cp /tmp/xcodegen_bin/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+            chmod +x /usr/local/bin/xcodegen
+            rm -rf /tmp/xcodegen.zip /tmp/xcodegen_bin
+          fi
+          xcodegen --version
 
       - name: Generate Xcode project
         run: xcodegen generate
