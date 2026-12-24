@@ -179,6 +179,42 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
         return nil
     }
 
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        DispatchQueue.main.async {
+            guard let presenter = self.topPresenter() else {
+                completionHandler()
+                return
+            }
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "확인", style: .default) { _ in completionHandler() })
+            presenter.present(alert, animated: true)
+        }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        DispatchQueue.main.async {
+            guard let presenter = self.topPresenter() else {
+                completionHandler(false)
+                return
+            }
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "취소", style: .cancel) { _ in completionHandler(false) })
+            alert.addAction(UIAlertAction(title: "확인", style: .default) { _ in completionHandler(true) })
+            presenter.present(alert, animated: true)
+        }
+    }
+
+    private func topPresenter() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let root = scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow })?.rootViewController
+            ?? scenes.first?.windows.first?.rootViewController
+        var vc = root
+        while let presented = vc?.presentedViewController {
+            vc = presented
+        }
+        return vc
+    }
+
     func handleLoginDismissed() {
         guard let reqId = pendingLoginReqId else { return }
         pendingLoginReqId = nil
