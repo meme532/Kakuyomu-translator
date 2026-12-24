@@ -1,0 +1,131 @@
+name: Background Kakuyomu Translator
+
+on:
+  workflow_dispatch:
+    inputs:
+      work_url:
+        description: "카쿠요무 작품 URL (예: https://kakuyomu.jp/works/16818093076844818875)"
+        required: true
+        type: string
+      start_ep:
+        description: "시작 화 번호 (1부터)"
+        required: true
+        default: "1"
+        type: string
+      end_ep:
+        description: "끝 화 번호 (0 입력 시 마지막 화까지)"
+        required: true
+        default: "5"
+        type: string
+      model:
+        description: "모델명 (Gemini / OpenAI / Claude)"
+        required: false
+        default: "gemini-3.6-flash"
+        type: string
+      chunk_chars:
+        description: "청크 크기 (글자 수)"
+        required: false
+        default: "3200"
+        type: string
+      quote_style:
+        description: "따옴표 스타일 (keep / curved / straight / corner)"
+        required: false
+        default: "keep"
+        type: choice
+        options:
+          - keep
+          - curved
+          - straight
+          - corner
+      temperature:
+        description: "창의성 Temperature (예: 0.7)"
+        required: false
+        default: "0.7"
+        type: string
+      thinking_level:
+        description: "사고 수준 Thinking Level (빈값=기본, minimal/low/medium/high/xhigh)"
+        required: false
+        default: ""
+        type: string
+      settings_json:
+        description: "앱 전체 설정 JSON (provider, systemPrompt, transNote, replaceRules, pdfOptions, workStructure, lockedWorkTitleKo, forceRetranslate)"
+        required: false
+        default: ""
+        type: string
+      api_keys:
+        description: "[선택/보안주의] Secret 미등록 시 사용할 API 키"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout private repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run full-parity resumable Kakuyomu translator
+        env:
+          SECRET_GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          SECRET_OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SECRET_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SECRET_KAKUYOMU_COOKIE: ${{ secrets.KAKUYOMU_COOKIE }}
+          INPUT_API_KEYS: ${{ inputs.api_keys }}
+          WORK_URL: ${{ inputs.work_url }}
+          START_EP: ${{ inputs.start_ep }}
+          END_EP: ${{ inputs.end_ep }}
+          MODEL_NAME: ${{ inputs.model }}
+          CHUNK_CHARS: ${{ inputs.chunk_chars }}
+          QUOTE_STYLE: ${{ inputs.quote_style }}
+          TEMPERATURE: ${{ inputs.temperature }}
+          THINKING_LEVEL: ${{ inputs.thinking_level }}
+          SETTINGS_JSON: ${{ inputs.settings_json }}
+        run: |
+          if [ -n "$INPUT_API_KEYS" ]; then
+            while IFS= read -r k; do
+              k_trim="$(echo "$k" | xargs)"
+              [ -n "$k_trim" ] && echo "::add-mask::$k_trim"
+            done <<< "$(echo "$INPUT_API_KEYS" | tr ',' '\n')"
+          fi
+          if [ -n "$SETTINGS_JSON" ]; then
+            node -e '
+              try {
+                const j = JSON.parse(process.env.SETTINGS_JSON || "{}");
+                const c = String(j.kakuyomuCookie || "").trim();
+                if (c) {
+                  console.log("::add-mask::" + c);
+                  for (const part of c.split(";")) {
+                    const p = part.trim();
+                    if (p.length >= 6) console.log("::add-mask::" + p);
+                    const eq = p.indexOf("=");
+                    if (eq > 0 && p.slice(eq + 1).trim().length >= 6) {
+                      console.log("::add-mask::" + p.slice(eq + 1).trim());
+                    }
+                  }
+                }
+              } catch {}
+            '
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node scripts/translate.mjs
+
+      - name: Upload translated files as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kakuyomu-translations
+          path: translations/
+          retention-days: 30
