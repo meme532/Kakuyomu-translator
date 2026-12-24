@@ -727,6 +727,15 @@
               <button type="button" id="bgRefreshBtn">새로고침</button>
             </div>
             <div class="hint" id="bgAutoLabel" style="margin:6px 0 0;">실행 후 앱을 꺼 두셔도 서버에서 계속 진행됩니다.</div>
+            <div id="bgLoadProgressWrap" style="display:none; margin-top:8px; padding:7px 9px; border-radius:8px; background:var(--bg-surface, #fff); border:1px solid var(--border);">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:11.5px; margin-bottom:4px;">
+                <span id="bgLoadProgressText" style="color:var(--text-main); font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">불러오는 중...</span>
+                <span id="bgLoadProgressPct" style="color:var(--accent, #3D6B56); font-weight:700; white-space:nowrap;">0%</span>
+              </div>
+              <div style="width:100%; height:7px; border-radius:999px; background:var(--surface-2, #E6ECE8); overflow:hidden;">
+                <div id="bgLoadProgressFill" style="height:100%; width:0%; border-radius:999px; background:var(--accent, #3D6B56); transition:width .18s ease;"></div>
+              </div>
+            </div>
           </div>
 
           <div style="margin-bottom:10px;">
@@ -5111,6 +5120,27 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       }
     }
 
+    let bgProgHideTimer = null;
+    function setBgLoadProgress(label, pct, done = false) {
+      const wrap = document.getElementById("bgLoadProgressWrap");
+      const txt = document.getElementById("bgLoadProgressText");
+      const pctEl = document.getElementById("bgLoadProgressPct");
+      const fill = document.getElementById("bgLoadProgressFill");
+      if (!wrap || !txt || !pctEl || !fill) return;
+      clearTimeout(bgProgHideTimer);
+      wrap.style.display = "block";
+      const safePct = Math.max(0, Math.min(100, Math.round(pct)));
+      txt.textContent = label;
+      pctEl.textContent = `${safePct}%`;
+      fill.style.width = `${safePct}%`;
+      if (done) {
+        bgProgHideTimer = setTimeout(() => {
+          wrap.style.display = "none";
+          fill.style.width = "0%";
+        }, 1200);
+      }
+    }
+
     async function bgLoadRuns() {
       const box = document.getElementById("bgRunsList");
       try {
@@ -5177,6 +5207,8 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
           box.innerHTML = `<span class="hint">아직 저장된 번역본이 없습니다.</span>`;
           return;
         }
+        let doneWorks = 0;
+        setBgLoadProgress(`저장된 번역본 목록 읽는 중... (0/${works.length})`, 30);
         const rows = await Promise.all(works.map(async w => {
           let files = [];
           try { files = await bgGhFetch(`/contents/translations/${encodeURIComponent(w.name)}?ref=${encodeURIComponent(bgCfg.branch)}`); } catch (e) {}
@@ -5185,6 +5217,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
           let displayTitle = getLockedWorkTitle(`https://kakuyomu.jp/works/${w.name}`, "") || `작품 #${w.id}`;
           let statText = "";
           let metaObj = null;
+          let statusObj = null;
           if (arr.some(f => f.name === "meta.json")) {
             try {
               const metaData = await bgGhFetch(`/contents/translations/${encodeURIComponent(w.name)}/meta.json?ref=${encodeURIComponent(bgCfg.branch)}`);
@@ -5196,8 +5229,45 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
               }
             } catch (e) {}
           }
-          return { id: w.name, displayTitle, statText, metaObj, epFiles };
+          if (arr.some(f => f.name === "status.json")) {
+            try {
+              const sData = await bgGhFetch(`/contents/translations/${encodeURIComponent(w.name)}/status.json?ref=${encodeURIComponent(bgCfg.branch)}`);
+              statusObj = JSON.parse(bgB64ToUtf8(sData.content));
+            } catch (e) {}
+          }
+          doneWorks += 1;
+          setBgLoadProgress(`저장된 번역본 읽는 중... (${doneWorks}/${works.length})`, 30 + (doneWorks / works.length) * 65);
+          return { id: w.name, displayTitle, statText, metaObj, statusObj, epFiles };
         }));
+
+        const fmtEta = (sec) => {
+          if (!Number.isFinite(sec) || sec <= 0) return "";
+          if (sec < 60) return `약 ${sec}초 남음`;
+          const m = Math.floor(sec / 60);
+          return m < 60 ? `약 ${m}분 남음` : `약 ${Math.floor(m / 60)}시간 ${m % 60}분 남음`;
+        };
+        const renderStatusHtml = (s) => {
+          if (!s) return "";
+          if (s.phase === "running" && s.totalEps > 0) {
+            const p = Math.max(0, Math.min(100, Math.round(((s.completedEps || 0) / s.totalEps) * 100)));
+            const eta = fmtEta(s.etaSec);
+            return `<div style="width:100%; margin-top:6px;">
+              <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-bottom:3px;">
+                <span>진행 중: ${s.completedEps || 0}/${s.totalEps}화 (${s.label || "번역 중"})</span>
+                <span><strong>${p}%</strong>${eta ? " · " + eta : ""}</span>
+              </div>
+              <div style="width:100%; height:6px; border-radius:999px; background:var(--surface-2, #E6ECE8); overflow:hidden;">
+                <div style="height:100%; width:${p}%; background:var(--accent, #3D6B56); border-radius:999px;"></div>
+              </div>
+            </div>`;
+          }
+          if (s.phase === "error" && s.lastError) {
+            return `<div style="width:100%; margin-top:6px; padding:6px 8px; border-radius:6px; background:rgba(179,64,55,0.08); border:1px solid rgba(179,64,55,0.25); color:var(--danger, #B34037); font-size:11.5px; line-height:1.45;">
+              <strong>실패 원인:</strong> ${String(s.lastError).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+            </div>`;
+          }
+          return "";
+        };
 
         box.innerHTML = rows.map(w => `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:12px;">
@@ -5206,6 +5276,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
               <button type="button" class="btn-primary" data-bg-import="${w.id}" style="font-size:12px; padding:4px 9px;">앱으로 불러오기 (PDF 출력)</button>
               <button type="button" class="btn-danger" data-bg-del-work="${w.id}" style="font-size:12px; padding:4px 8px;">삭제</button>
             </div>
+            ${renderStatusHtml(w.statusObj)}
           </div>
         `).join("");
 
@@ -5225,7 +5296,10 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
                 btn.textContent = "삭제 중...";
                 try {
                   const files = await bgGhFetch(`/contents/translations/${encodeURIComponent(hit.id)}?ref=${encodeURIComponent(bgCfg.branch)}`);
-                  for (const f of (Array.isArray(files) ? files : [])) {
+                  const delList = Array.isArray(files) ? files : [];
+                  for (let i = 0; i < delList.length; i++) {
+                    const f = delList[i];
+                    setBgLoadProgress(`'${hit.displayTitle}' 삭제 중... (${i + 1}/${delList.length})`, ((i + 1) / Math.max(1, delList.length)) * 100);
                     await bgGhFetch(`/contents/${f.path}`, {
                       method: "DELETE",
                       body: JSON.stringify({
@@ -5235,6 +5309,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
                       })
                     });
                   }
+                  setBgLoadProgress(`'${hit.displayTitle}' 삭제 완료`, 100, true);
                   toast(`'${hit.displayTitle}' 저장본을 삭제했습니다.`);
                   bgRefreshAll();
                 } catch (e) {
@@ -5262,7 +5337,12 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       btn.textContent = "불러오는 중...";
       try {
         const imported = [];
-        for (const f of workRow.epFiles) {
+        const totalEps = workRow.epFiles.length;
+        setBgLoadProgress(`번역본 불러오는 중... (0/${totalEps}화)`, 5);
+        for (let i = 0; i < totalEps; i++) {
+          const f = workRow.epFiles[i];
+          btn.textContent = `불러오는 중 (${i + 1}/${totalEps})`;
+          setBgLoadProgress(`번역본 불러오는 중... (${i + 1}/${totalEps}화 · ${f.name})`, ((i + 1) / totalEps) * 95);
           const data = await bgGhFetch(`/contents/translations/${encodeURIComponent(workRow.id)}/${encodeURIComponent(f.name)}?ref=${encodeURIComponent(bgCfg.branch)}`);
           const ep = JSON.parse(bgB64ToUtf8(data.content));
           imported.push({
@@ -5318,6 +5398,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
         renderBatchTocGrid();
         renderEpisode(imported[0]);
         if (bp) bp.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        setBgLoadProgress(`불러오기 완료! (${imported.length}화)`, 100, true);
         toast(`${imported.length}화를 불러왔습니다! 전체 목차·전체 저장(PDF/DOC/TXT)을 바로 사용할 수 있어요.`);
       } catch (e) {
         toast(`불러오기 실패: ${e.message}`);
@@ -5329,8 +5410,11 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
 
     async function bgRefreshAll() {
       if (!bgCfg.repo || !bgCfg.token) return;
+      setBgLoadProgress("실행 현황 새로고침 중...", 15);
       const hasActive = await bgLoadRuns();
+      setBgLoadProgress("저장된 번역본 확인 중...", 30);
       await bgLoadWorks();
+      setBgLoadProgress("새로고침 완료", 100, true);
       clearTimeout(bgPollTimer);
       const lbl = document.getElementById("bgAutoLabel");
       if (hasActive && document.getElementById("bgPanel").style.display !== "none") {
@@ -5667,6 +5751,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
         toast(directCookie && bgCfg.autoClearCookie !== false
           ? "백그라운드 번역을 시작했고, 보안을 위해 앱의 쿠키를 즉시 비웠습니다."
           : "백그라운드 번역을 시작했습니다! 이제 앱을 꺼 두셔도 됩니다.");
+        setBgLoadProgress("GitHub Actions 작업 시작 대기 중... (곧 진행률이 표시됩니다)", 10);
         setTimeout(bgRefreshAll, 2500);
       } catch (e) {
         toast(`실행 실패: ${e.message}`);
