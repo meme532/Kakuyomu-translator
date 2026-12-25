@@ -647,7 +647,7 @@
     <header class="topbar">
       <div class="brand" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>카쿠요무 번역기</span>
-        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2026.12.25-2</span>
+        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2026.12.26-1</span>
         <span id="envBadge" class="badge">웹 모드</span>
         <div id="envModeToggle" style="display:inline-flex; align-items:center; background:var(--surface-2, #EEF2EF); border:1px solid var(--border); border-radius:999px; padding:2px; gap:2px;">
           <button type="button" data-env-mode="local" class="env-mode-btn active" style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; border:0; background:var(--accent, #3D6B56); color:#fff; cursor:pointer;">로컬</button>
@@ -897,10 +897,10 @@
               <div class="field">
                 <label>추론 레벨 (Thinking Level)</label>
                 <select id="thinkingLevel">
-                  <option value="">기본값 (모델 자동)</option>
-                  <option value="minimal">minimal (빠름 · 3.5/3.6용)</option>
-                  <option value="low">low (빠름 · 토큰 절약)</option>
-                  <option value="medium">medium (균형)</option>
+                  <option value="low" selected>low (기본 권장 · 속도·품질 균형)</option>
+                  <option value="">모델 자동 (Gemini 기본 추론)</option>
+                  <option value="minimal">minimal (가장 빠름 · 3.5/3.6용)</option>
+                  <option value="medium">medium (균형 · 깊은 문맥)</option>
                   <option value="high">high (깊은 문맥 이해)</option>
                   <option value="xhigh">xhigh (최대 · 4 Hydrogen/Neon)</option>
                 </select>
@@ -1634,7 +1634,7 @@
       openaiModel: "gpt-6-luna",
       anthropicKey: "",
       anthropicModel: "claude-haiku-5-5",
-      thinkingLevel: "",
+      thinkingLevel: "low",
       temperature: 0.7,
       chunkChars: 3000,
       systemPrompt: DEFAULT_PROMPT,
@@ -3419,7 +3419,7 @@
       document.getElementById("openaiModel").value = tCfg.openaiModel;
       document.getElementById("anthropicKey").value = tCfg.anthropicKey;
       document.getElementById("anthropicModel").value = tCfg.anthropicModel;
-      document.getElementById("thinkingLevel").value = tCfg.thinkingLevel || "";
+      document.getElementById("thinkingLevel").value = tCfg.thinkingLevel ?? "low";
       const tempEl1 = document.getElementById("temperature"); if (tempEl1) tempEl1.value = tCfg.temperature ?? 0.7;
       document.getElementById("chunkChars").value = tCfg.chunkChars;
       document.getElementById("systemPrompt").value = tCfg.systemPrompt;
@@ -3496,7 +3496,7 @@
       document.getElementById("openaiModel").value = cfg.openaiModel;
       document.getElementById("anthropicKey").value = cfg.anthropicKey;
       document.getElementById("anthropicModel").value = cfg.anthropicModel;
-      document.getElementById("thinkingLevel").value = cfg.thinkingLevel || "";
+      document.getElementById("thinkingLevel").value = cfg.thinkingLevel ?? "low";
       const tempEl2 = document.getElementById("temperature"); if (tempEl2) tempEl2.value = cfg.temperature ?? 0.7;
       document.getElementById("chunkChars").value = cfg.chunkChars;
       document.getElementById("systemPrompt").value = cfg.systemPrompt;
@@ -5301,7 +5301,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
 
   
     // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
-    const APP_WEB_VERSION = "v2026.12.25-2";
+    const APP_WEB_VERSION = "v2026.12.26-1";
     (function renderAppVersion() {
       const el = document.getElementById("appVersionBadge");
       if (el) el.textContent = APP_WEB_VERSION;
@@ -5318,8 +5318,13 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
 
     async function bgGhFetch(apiPath, opts = {}) {
       if (!bgCfg.repo || !bgCfg.token) throw new Error("먼저 Private 저장소와 GitHub 토큰을 입력해 주세요.");
-      const res = await fetch(`https://api.github.com/repos/${bgCfg.repo}${apiPath}`, {
+      const method = String(opts.method || "GET").toUpperCase();
+      const urlPath = method === "GET"
+        ? `${apiPath}${apiPath.includes("?") ? "&" : "?"}_t=${Date.now()}`
+        : apiPath;
+      const res = await fetch(`https://api.github.com/repos/${bgCfg.repo}${urlPath}`, {
         ...opts,
+        cache: "no-store",
         headers: {
           "Accept": "application/vnd.github+json",
           "Authorization": `Bearer ${bgCfg.token}`,
@@ -5431,8 +5436,10 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
                 if (!ok) return;
                 try {
                   await bgGhFetch(`/actions/runs/${btn.dataset.bgDelRun}`, { method: "DELETE" });
+                  const card = btn.closest("div[style*='border-radius']");
+                  if (card) card.remove();
                   toast("실행 기록을 삭제했습니다.");
-                  setTimeout(bgRefreshAll, 800);
+                  setTimeout(() => bgRefreshAll(true), 600);
                 } catch (e) { toast(`삭제 실패: ${e.message}`); }
               }
             );
@@ -5461,7 +5468,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
           try { files = await bgGhFetch(`/contents/translations/${encodeURIComponent(w.name)}?ref=${encodeURIComponent(bgCfg.branch)}`); } catch (e) {}
           const arr = Array.isArray(files) ? files : [];
           const epFiles = arr.filter(f => /^ep_\d+\.json$/.test(f.name)).sort();
-          let displayTitle = getLockedWorkTitle(/^n[a-z0-9]+$/i.test(w.name) ? `https://ncode.syosetu.com/${w.name}/` : `https://kakuyomu.jp/works/${w.name}`, "") || `작품 #${w.id}`;
+          let displayTitle = getLockedWorkTitle(/^n[a-z0-9]+$/i.test(w.name) ? `https://ncode.syosetu.com/${w.name}/` : `https://kakuyomu.jp/works/${w.name}`, "") || `작품 #${w.name}`;
           let statText = "";
           let metaObj = null;
           let statusObj = null;
@@ -5542,23 +5549,60 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
                 btn.disabled = true;
                 btn.textContent = "삭제 중...";
                 try {
-                  const files = await bgGhFetch(`/contents/translations/${encodeURIComponent(hit.id)}?ref=${encodeURIComponent(bgCfg.branch)}`);
-                  const delList = Array.isArray(files) ? files : [];
-                  for (let i = 0; i < delList.length; i++) {
-                    const f = delList[i];
-                    setBgLoadProgress(`'${hit.displayTitle}' 삭제 중... (${i + 1}/${delList.length})`, ((i + 1) / Math.max(1, delList.length)) * 100);
-                    await bgGhFetch(`/contents/${f.path}`, {
-                      method: "DELETE",
-                      body: JSON.stringify({
-                        message: `Delete ${f.path}`,
-                        sha: f.sha,
-                        branch: bgCfg.branch
-                      })
-                    });
+                  setBgLoadProgress(`'${hit.displayTitle}' 삭제 중...`, 30);
+                  const prefix = `translations/${hit.id}/`;
+                  let fastDeleted = false;
+                  try {
+                    const refData = await bgGhFetch(`/git/ref/heads/${encodeURIComponent(bgCfg.branch)}`);
+                    const headSha = refData?.object?.sha;
+                    const commitData = await bgGhFetch(`/git/commits/${headSha}`);
+                    const baseTreeSha = commitData?.tree?.sha;
+                    const treeData = await bgGhFetch(`/git/trees/${baseTreeSha}?recursive=1`);
+                    const removeItems = (treeData?.tree || [])
+                      .filter(t => t.type === "blob" && t.path.startsWith(prefix))
+                      .map(t => ({ path: t.path, mode: "100644", type: "blob", sha: null }));
+                    if (removeItems.length) {
+                      const newTree = await bgGhFetch(`/git/trees`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ base_tree: baseTreeSha, tree: removeItems })
+                      });
+                      const newCommit = await bgGhFetch(`/git/commits`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          message: `Delete translations/${hit.id}/`,
+                          tree: newTree.sha,
+                          parents: [headSha]
+                        })
+                      });
+                      await bgGhFetch(`/git/refs/heads/${encodeURIComponent(bgCfg.branch)}`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ sha: newCommit.sha, force: false })
+                      });
+                    }
+                    fastDeleted = true;
+                  } catch (treeErr) {
+                    console.warn("Git Tree 일괄 삭제 폴백:", treeErr);
                   }
+                  if (!fastDeleted) {
+                    const files = await bgGhFetch(`/contents/translations/${encodeURIComponent(hit.id)}?ref=${encodeURIComponent(bgCfg.branch)}`);
+                    const delList = Array.isArray(files) ? files : [];
+                    for (let i = 0; i < delList.length; i++) {
+                      const f = delList[i];
+                      setBgLoadProgress(`'${hit.displayTitle}' 삭제 중... (${i + 1}/${delList.length})`, ((i + 1) / Math.max(1, delList.length)) * 100);
+                      await bgGhFetch(`/contents/${f.path}`, {
+                        method: "DELETE",
+                        body: JSON.stringify({ message: `Delete ${f.path}`, sha: f.sha, branch: bgCfg.branch })
+                      });
+                    }
+                  }
+                  const card = btn.closest("div[style*='border-radius']");
+                  if (card) card.remove();
                   setBgLoadProgress(`'${hit.displayTitle}' 삭제 완료`, 100, true);
                   toast(`'${hit.displayTitle}' 저장본을 삭제했습니다.`);
-                  bgRefreshAll();
+                  setTimeout(() => bgRefreshAll(true), 400);
                 } catch (e) {
                   toast(`삭제 실패: ${e.message}`);
                   btn.disabled = false;
@@ -5866,7 +5910,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       const parts = [];
       parts.push(tCfg.provider || "gemini");
       parts.push(`temp ${tCfg.temperature ?? 0.7}`);
-      if (tCfg.provider === "gemini" || !tCfg.provider) parts.push(`thinking ${tCfg.thinkingLevel || "기본"}`);
+      if (tCfg.provider === "gemini" || !tCfg.provider) parts.push(`thinking ${tCfg.thinkingLevel || "모델 자동"}`);
       if ((tCfg.transNote || "").trim()) parts.push("번역 노트");
       if ((tCfg.replaceRules || "").trim()) parts.push("치환 규칙");
       parts.push("PDF 조판");
