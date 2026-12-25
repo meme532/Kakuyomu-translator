@@ -647,7 +647,7 @@
     <header class="topbar">
       <div class="brand" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>카쿠요무 번역기</span>
-        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2026.12.26-1</span>
+        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2026.12.26-2</span>
         <span id="envBadge" class="badge">웹 모드</span>
         <div id="envModeToggle" style="display:inline-flex; align-items:center; background:var(--surface-2, #EEF2EF); border:1px solid var(--border); border-radius:999px; padding:2px; gap:2px;">
           <button type="button" data-env-mode="local" class="env-mode-btn active" style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; border:0; background:var(--accent, #3D6B56); color:#fff; cursor:pointer;">로컬</button>
@@ -696,28 +696,9 @@
           </div>
           <div style="border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:10px; background:var(--surface-2, #F4F7F5);">
             <input id="bgWorkUrlInput" type="url" placeholder="카쿠요무 또는 나로우(ncode.syosetu.com/...) 주소" style="width:100%; box-sizing:border-box; font-size:13px; margin-bottom:8px;" />
-            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:8px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
               <label style="font-size:12px; color:var(--text-muted);">시작 화<input id="bgStartEpInput" type="number" min="1" value="1" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;" /></label>
               <label style="font-size:12px; color:var(--text-muted);">끝 화 (0=전체)<input id="bgEndEpInput" type="number" min="0" value="10" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;" /></label>
-              <label style="font-size:12px; color:var(--text-muted);">청크 (자)<input id="bgChunkInput" type="number" min="1200" max="5500" step="100" value="3200" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;" /></label>
-            </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
-              <label style="font-size:12px; color:var(--text-muted);">모델
-                <select id="bgModelSelect" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;">
-                  <option value="gemini-3.6-flash">gemini-3.6-flash</option>
-                  <option value="gemini-3.8-flash">gemini-3.8-flash</option>
-                  <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
-                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
-                </select>
-              </label>
-              <label style="font-size:12px; color:var(--text-muted);">따옴표 스타일
-                <select id="bgQuoteSelect" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;">
-                  <option value="keep">원본 유지 (「」)</option>
-                  <option value="curved">둥근 따옴표 (“”)</option>
-                  <option value="straight">직선 따옴표 ("")</option>
-                  <option value="corner">낫표 통일 (「」)</option>
-                </select>
-              </label>
             </div>
             <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; font-size:11.5px; color:var(--text-muted); background:var(--bg-surface, #fff); border:1px solid var(--border); border-radius:8px; padding:7px 9px; margin-bottom:8px;">
               <span id="bgSyncedSummary" style="flex:1; min-width:180px;">일반 설정 자동 반영: 프롬프트 · 번역 노트 · 치환 규칙 · PDF 조판</span>
@@ -5301,7 +5282,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
 
   
     // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
-    const APP_WEB_VERSION = "v2026.12.26-1";
+    const APP_WEB_VERSION = "v2026.12.26-2";
     (function renderAppVersion() {
       const el = document.getElementById("appVersionBadge");
       if (el) el.textContent = APP_WEB_VERSION;
@@ -5907,36 +5888,22 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       const el = document.getElementById("bgSyncedSummary");
       if (!el) return;
       const tCfg = getBgTransCfg();
+      const prov = tCfg.provider || "gemini";
+      const activeModel = prov === "openai" ? tCfg.openaiModel : prov === "anthropic" ? tCfg.anthropicModel : tCfg.geminiModel;
+      const qNames = { keep: "따옴표 유지(「」)", curved: "둥근(“”)", straight: '직선("")', corner: "낫표 통일(「」)" };
       const parts = [];
-      parts.push(tCfg.provider || "gemini");
-      parts.push(`temp ${tCfg.temperature ?? 0.7}`);
-      if (tCfg.provider === "gemini" || !tCfg.provider) parts.push(`thinking ${tCfg.thinkingLevel || "모델 자동"}`);
+      parts.push(activeModel || bgCfg.model || "gemini-3.6-flash");
+      parts.push(`청크 ${tCfg.chunkChars || 3200}자`);
+      if (prov === "gemini") parts.push(`thinking ${tCfg.thinkingLevel || "모델 자동"}`);
+      parts.push(qNames[tCfg.quoteStyle || "keep"] || "따옴표 유지(「」)");
       if ((tCfg.transNote || "").trim()) parts.push("번역 노트");
       if ((tCfg.replaceRules || "").trim()) parts.push("치환 규칙");
-      parts.push("PDF 조판");
-      parts.push(bgCfg.allowDirectKey ? "직접 키 전송 ON" : "Secrets 사용");
-      if (document.getElementById("bgPackShortEps")?.checked) parts.push("짧은화묶기 ON");
-      if (bgCfg.allowDirectCookie) parts.push("쿠키 직접 전송 ON");
-      el.textContent = `백그라운드 전용 설정: ${parts.join(" · ")}`;
+      parts.push(bgCfg.allowDirectKey ? "직접 키 전송" : "Secrets");
+      if (document.getElementById("bgPackShortEps")?.checked) parts.push("짧은화묶기");
+      if (bgCfg.allowDirectCookie) parts.push("쿠키 직접 전송");
+      el.textContent = `현재 설정: ${parts.join(" · ")}`;
     }
     window.__onOpenBgTab = () => {
-      const tCfg = getBgTransCfg();
-      const mSel = document.getElementById("bgModelSelect");
-      const activeModel = tCfg.provider === "openai" ? tCfg.openaiModel : tCfg.provider === "anthropic" ? tCfg.anthropicModel : tCfg.geminiModel;
-      const wantModel = activeModel || bgCfg.model || "gemini-3.6-flash";
-      if (mSel && ![...mSel.options].some(o => o.value === wantModel)) {
-        const opt = document.createElement("option");
-        opt.value = wantModel;
-        opt.textContent = wantModel;
-        mSel.appendChild(opt);
-      }
-      if (mSel) mSel.value = wantModel;
-      const cIn = document.getElementById("bgChunkInput");
-      if (cIn && (!cIn.value || cIn.dataset.synced !== "1")) {
-        cIn.value = String(tCfg.chunkChars || 3200);
-        cIn.dataset.synced = "1";
-      }
-      document.getElementById("bgQuoteSelect").value = tCfg.quoteStyle || bgCfg.quote || "keep";
       updateBgSyncedSummary();
       // 로컬 URL과 백그라운드 URL은 독립적으로 유지합니다.
       if (bgCfg.repo && bgCfg.token) {
@@ -5945,7 +5912,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
     };
     document.getElementById("bgEditSyncedBtn")?.addEventListener("click", () => {
       openSettings();
-      const pTab = document.querySelector('.modal-tab[data-tab="prompt"]');
+      const pTab = document.querySelector('.modal-tab[data-tab="api"]');
       if (pTab) pTab.click();
     });
     document.getElementById("bgOpenStructBtn")?.addEventListener("click", () => {
@@ -6115,11 +6082,12 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
     document.getElementById("bgStartBtn")?.addEventListener("click", async () => {
       const workUrl = document.getElementById("bgWorkUrlInput").value.trim();
       if (!isNovelWorkUrl(workUrl)) return toast("올바른 카쿠요무 또는 나로우(ncode.syosetu.com) URL을 입력해 주세요.");
-      bgCfg.model = document.getElementById("bgModelSelect").value;
-      bgCfg.quote = document.getElementById("bgQuoteSelect").value;
-      saveBgCfg();
       const tCfg = getBgTransCfg();
       const provider = tCfg.provider || "gemini";
+      const activeModel = provider === "openai" ? tCfg.openaiModel : provider === "anthropic" ? tCfg.anthropicModel : tCfg.geminiModel;
+      bgCfg.model = activeModel || "gemini-3.6-flash";
+      bgCfg.quote = tCfg.quoteStyle || "keep";
+      saveBgCfg();
       const rawKeyForProvider = provider === "openai" ? tCfg.openaiKey : provider === "anthropic" ? tCfg.anthropicKey : tCfg.geminiKeys;
       const directKeys = bgCfg.allowDirectKey
         ? String(rawKeyForProvider || "").split(/[\n,]+/).map(k => k.trim()).filter(Boolean).join(",")
@@ -6168,7 +6136,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
               start_ep: String(parseInt(document.getElementById("bgStartEpInput").value, 10) || 1),
               end_ep: String(parseInt(document.getElementById("bgEndEpInput").value, 10) || 0),
               model: bgCfg.model,
-              chunk_chars: String(parseInt(document.getElementById("bgChunkInput").value, 10) || 3200),
+              chunk_chars: String(parseInt(tCfg.chunkChars, 10) || 3200),
               quote_style: bgCfg.quote,
               temperature: String(tCfg.temperature ?? 0.7),
               thinking_level: String(tCfg.thinkingLevel || ""),
