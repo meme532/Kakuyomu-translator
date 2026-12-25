@@ -726,7 +726,7 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                 (() => {
                   // 소설가가 되자(나로우: ncode/novel18.syosetu.com) 목차 파싱
                   if (location.hostname.includes('syosetu.com')) {
-                    const ncodeM = location.pathname.match(/^\/([a-z0-9]+)/i);
+                    const ncodeM = location.pathname.match(/^\\/([a-z0-9]+)/i);
                     const ncode = ncodeM ? ncodeM[1].toLowerCase() : '';
                     const baseHost = location.origin;
                     const titleEl = document.querySelector('.p-novel__title, .novel_title, h1');
@@ -742,14 +742,14 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                       const nodes = container.querySelectorAll('.p-eplist__chapter-title, .chapter_title, .p-eplist__subtitle, .subtitle a');
                       nodes.forEach(node => {
                         if (node.classList.contains('p-eplist__chapter-title') || node.classList.contains('chapter_title')) {
-                          const ct = (node.textContent || '').replace(/\s+/g, ' ').trim();
+                          const ct = (node.textContent || '').replace(/\\s+/g, ' ').trim();
                           if (ct) { lastCh = ct; chIdx += 1; }
                           return;
                         }
                         const a = node.tagName === 'A' ? node : node.querySelector('a');
                         if (!a) return;
                         const rawHref = a.getAttribute('href') || '';
-                        const em = rawHref.match(/^\/([a-z0-9]+)\/(\d+)\/?$/i) || (a.href || '').match(/\/([a-z0-9]+)\/(\d+)\/?$/i);
+                        const em = rawHref.match(/^\\/([a-z0-9]+)\\/(\\d+)\\/?$/i) || (a.href || '').match(/\\/([a-z0-9]+)\\/(\\d+)\\/?$/i);
                         if (!em) return;
                         const fullUrl = baseHost + '/' + em[1].toLowerCase() + '/' + em[2] + '/';
                         if (seen.has(fullUrl)) return;
@@ -758,7 +758,7 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                         const isFirst = lastCh.length > 0 && (episodes.length === 0 || episodes[episodes.length - 1].chapterTitle !== lastCh);
                         episodes.push({
                           url: fullUrl,
-                          title: (a.textContent || '').replace(/\s+/g, ' ').trim() || ('Episode ' + globalEp),
+                          title: (a.textContent || '').replace(/\\s+/g, ' ').trim() || ('Episode ' + globalEp),
                           chapterTitle: lastCh,
                           chapterIndex: lastCh ? chIdx : 0,
                           episodeIndex: globalEp,
@@ -784,7 +784,7 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                       const apollo = (json.props && json.props.pageProps && json.props.pageProps.__APOLLO_STATE__) || {};
                       const workObj = apollo['Work:' + workId];
                       if (workObj && workObj.title) workTitle = workObj.title;
-                      const tocRefs = (workObj && workObj.tableOfContents) || [];
+                      const tocRefs = (workObj && (workObj.tableOfContentsV2 || workObj.tableOfContents)) || [];
                       let globalEp = 0;
                       let chIdx = 0;
                       tocRefs.forEach(ref => {
@@ -862,8 +862,8 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                 const prevEl = document.querySelector('.c-pager__item--before, .novel_bn a:first-child');
                 const nextEl = document.querySelector('.c-pager__item--next, .novel_bn a:last-child');
                 const chapEl = document.querySelector('.chapter_title, .p-eplist__chapter-title');
-                const isPrev = prevEl && /\/[a-z0-9]+\/\d+/i.test(prevEl.getAttribute('href') || '');
-                const isNext = nextEl && /\/[a-z0-9]+\/\d+/i.test(nextEl.getAttribute('href') || '');
+                const isPrev = prevEl && /\\/[a-z0-9]+\\/\\d+/i.test(prevEl.getAttribute('href') || '');
+                const isNext = nextEl && /\\/[a-z0-9]+\\/\\d+/i.test(nextEl.getAttribute('href') || '');
                 return {
                   url: location.href,
                   workTitle: workEl ? (workEl.textContent || '').trim() : '',

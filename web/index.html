@@ -627,6 +627,18 @@
       }
     }
 
+    @keyframes bgSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .bg-spinner {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border: 2px solid color-mix(in srgb, var(--accent, #3D6B56) 28%, transparent);
+      border-top-color: var(--accent, #3D6B56);
+      border-radius: 50%;
+      animation: bgSpin 0.75s linear infinite;
+      vertical-align: -1px;
+      margin-right: 5px;
+    }
   </style>
 </head>
 <body>
@@ -5342,7 +5354,9 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
     }
 
     let bgProgHideTimer = null;
+    let bgAutoRefreshing = false;
     function setBgLoadProgress(label, pct, done = false) {
+      if (bgAutoRefreshing) return;
       const wrap = document.getElementById("bgLoadProgressWrap");
       const txt = document.getElementById("bgLoadProgressText");
       const pctEl = document.getElementById("bgLoadProgressPct");
@@ -5629,20 +5643,32 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       }
     }
 
-    async function bgRefreshAll() {
+    async function bgRefreshAll(isAuto = false) {
       if (!bgCfg.repo || !bgCfg.token) return;
-      setBgLoadProgress("실행 현황 새로고침 중...", 15);
-      const hasActive = await bgLoadRuns();
-      setBgLoadProgress("저장된 번역본 확인 중...", 30);
-      await bgLoadWorks();
-      setBgLoadProgress("새로고침 완료", 100, true);
-      clearTimeout(bgPollTimer);
       const lbl = document.getElementById("bgAutoLabel");
-      if (hasActive && document.getElementById("bgPanel").style.display !== "none") {
-        lbl.textContent = "진행 중 · 7초마다 자동 갱신";
-        bgPollTimer = setTimeout(bgRefreshAll, 7000);
+      bgAutoRefreshing = Boolean(isAuto);
+      if (isAuto && lbl) {
+        lbl.innerHTML = `<span class="bg-spinner"></span>갱신 중...`;
       } else {
-        lbl.textContent = "실행 후 앱을 꺼 두셔도 서버에서 계속 진행됩니다.";
+        setBgLoadProgress("실행 현황 새로고침 중...", 15);
+      }
+      let hasActive = false;
+      try {
+        hasActive = await bgLoadRuns();
+        if (!isAuto) setBgLoadProgress("저장된 번역본 확인 중...", 30);
+        await bgLoadWorks();
+        if (!isAuto) setBgLoadProgress("새로고침 완료", 100, true);
+      } finally {
+        bgAutoRefreshing = false;
+      }
+      clearTimeout(bgPollTimer);
+      if (lbl) {
+        if (hasActive && document.getElementById("bgPanel").style.display !== "none") {
+          lbl.textContent = "진행 중 · 7초마다 자동 갱신";
+          bgPollTimer = setTimeout(() => bgRefreshAll(true), 7000);
+        } else {
+          lbl.textContent = "실행 후 앱을 꺼 두셔도 서버에서 계속 진행됩니다.";
+        }
       }
     }
 
@@ -6070,7 +6096,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
         btn.disabled = false;
       }
     });
-    document.getElementById("bgRefreshBtn")?.addEventListener("click", bgRefreshAll);
+    document.getElementById("bgRefreshBtn")?.addEventListener("click", () => bgRefreshAll(false));
 
   </script>
 </body>
