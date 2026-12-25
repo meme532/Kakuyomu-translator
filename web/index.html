@@ -627,6 +627,18 @@
       }
     }
 
+    @keyframes bgSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .bg-spinner {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border: 2px solid color-mix(in srgb, var(--accent, #3D6B56) 28%, transparent);
+      border-top-color: var(--accent, #3D6B56);
+      border-radius: 50%;
+      animation: bgSpin 0.75s linear infinite;
+      vertical-align: -1px;
+      margin-right: 5px;
+    }
   </style>
 </head>
 <body>
@@ -660,7 +672,7 @@
 
         <div id="urlPanel">
           <div class="input-row" style="flex-wrap:wrap;">
-            <input id="urlInput" type="url" placeholder="https://kakuyomu.jp/works/... 또는 에피소드 주소" autocomplete="off" style="flex:1; min-width:200px;" />
+            <input id="urlInput" type="url" placeholder="카쿠요무 또는 나로우(ncode.syosetu.com/...) 주소" autocomplete="off" style="flex:1; min-width:200px;" />
             <button id="translateUrlBtn" type="button" class="btn-primary">번역</button>
             <button id="translateAllBtn" type="button">전체 번역</button>
           </div>
@@ -682,7 +694,7 @@
             <button type="button" id="bgOpenSettingsShortcutBtn" style="font-size:12px; padding:3px 9px; border-radius:999px;">저장소 연결 설정</button>
           </div>
           <div style="border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:10px; background:var(--surface-2, #F4F7F5);">
-            <input id="bgWorkUrlInput" type="url" placeholder="https://kakuyomu.jp/works/... (무료 회차 전용)" style="width:100%; box-sizing:border-box; font-size:13px; margin-bottom:8px;" />
+            <input id="bgWorkUrlInput" type="url" placeholder="카쿠요무 또는 나로우(ncode.syosetu.com/...) 주소" style="width:100%; box-sizing:border-box; font-size:13px; margin-bottom:8px;" />
             <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:8px;">
               <label style="font-size:12px; color:var(--text-muted);">시작 화<input id="bgStartEpInput" type="number" min="1" value="1" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;" /></label>
               <label style="font-size:12px; color:var(--text-muted);">끝 화 (0=전체)<input id="bgEndEpInput" type="number" min="0" value="10" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;" /></label>
@@ -755,13 +767,20 @@
                 <button type="button" id="openStructureBtn" style="padding:3px 9px; font-size:12px; border-radius:999px;">AI 목차 구조 분석</button>
                 <button type="button" id="openBetaOptBtn" style="padding:3px 9px; font-size:12px; border-radius:999px;">베타 · 초기 최적화</button>
               </div>
-              <span id="batchCountInfo" style="color:var(--text-muted); font-size:12px;"></span>
+              <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                <span id="batchCountInfo" style="color:var(--text-muted); font-size:12px;"></span>
+                <button type="button" id="exitNovelBtn" style="padding:3px 10px; font-size:12px; border-radius:999px;">나가기</button>
+              </div>
             </div>
             <div class="batch-row" id="batchRangeRow">
               <label>시작 화 <input id="batchStart" type="number" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
               <label>끝 화 <input id="batchEnd" type="number" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
               <button id="batchRunBtn" type="button" class="btn-primary">선택 범위 번역 시작</button>
               <button id="batchStopBtn" type="button" class="btn-danger" disabled>중단</button>
+              <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text-muted); cursor:pointer; margin-left:2px;">
+                <input type="checkbox" id="localPackShortEps" style="width:auto;" />
+                <span>짧은 화 묶어 번역</span>
+              </label>
             </div>
             <div class="batch-row" style="margin-bottom:0;">
               <span style="color:var(--text-muted); font-size:12px;">전체 화 내보내기:</span>
@@ -800,7 +819,10 @@
       </section>
 
       <article class="reader-card" id="readerCard">
-        <div id="readerMeta" class="reader-meta" style="display:none;"></div>
+        <div id="readerTopRow" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <div id="readerMeta" class="reader-meta" style="display:none; margin-bottom:0;"></div>
+          <button type="button" id="readerExitBtn" style="display:none; padding:3px 10px; font-size:12px; border-radius:999px; margin-left:auto; flex-shrink:0;">나가기</button>
+        </div>
         <div id="readerChapter" class="reader-chapter" style="display:none;"></div>
         <h1 id="readerTitle" class="reader-title" style="display:none;"></h1>
         <div id="readerContent">
@@ -2151,6 +2173,8 @@
     function getWorkKey(url, fallbackTitle = "") {
       const m = String(url || "").match(/\/works\/(\d+)/i);
       if (m) return `work:${m[1]}`;
+      const sm = String(url || "").match(/(?:ncode|novel18)\.syosetu\.com\/([a-z0-9]+)/i);
+      if (sm) return `syosetu:${sm[1].toLowerCase()}`;
       const t = String(fallbackTitle || "").trim();
       return t ? `title:${t}` : "";
     }
@@ -2410,6 +2434,9 @@
       document.getElementById("nextEpBtn").disabled = !ep.nextUrl;
       document.getElementById("retranslateBtn").disabled = false;
       document.getElementById("downloadBtn").disabled = false;
+      const bpVis = document.getElementById("batchPanel")?.style.display === "block";
+      const rExit = document.getElementById("readerExitBtn");
+      if (rExit) rExit.style.display = bpVis ? "none" : "inline-flex";
       document.getElementById("mainScroll").scrollTop = 0;
     }
 
@@ -2431,8 +2458,13 @@
 
     let batchState = { workTitle: "", episodes: [], results: [], running: false, stopRequested: false };
 
+    function isNovelWorkUrl(url) {
+      const u = String(url || "").trim();
+      return u.includes("kakuyomu.jp/works/") || /(?:ncode|novel18)\.syosetu\.com\/[a-z0-9]+/i.test(u);
+    }
     function isWorkMainUrl(url) {
-      return /^https?:\/\/kakuyomu\.jp\/works\/\d+\/?(?:\?.*)?$/i.test(url);
+      return /^https?:\/\/kakuyomu\.jp\/works\/\d+\/?(?:\?.*)?$/i.test(url)
+        || /^https?:\/\/(?:ncode|novel18)\.syosetu\.com\/[a-z0-9]+\/?(?:\?.*)?$/i.test(url);
     }
 
     async function translateSingleEpisodeObj(url, metaOverride = {}, forceRetranslate = false, allowPartialResume = false) {
@@ -3611,6 +3643,82 @@
         }
       });
     });
+    (function initLocalPackCheckbox() {
+      const cb = document.getElementById("localPackShortEps");
+      if (!cb) return;
+      cb.checked = Boolean(cfg.packShortEps);
+      cb.addEventListener("change", () => {
+        cfg.packShortEps = cb.checked;
+        saveCfg();
+      });
+    })();
+
+    async function translateLocalPackedEpisodes(packItems, startLabel = "") {
+      // packItems: [{ meta, globalNum, ep, workTitle, workKey, needWorkTitle, chTitle, isFirst, epTitleOrig, epTitleSameAsWork, existingOut, headLines, allLines, workIdx, chapIdx, titleIdx }]
+      const tagged = [];
+      for (const b of packItems) {
+        b.allLines.forEach((line, li) => {
+          const t = String(line || "").trim();
+          if (!t) return;
+          const prev = b.existingOut && b.existingOut[li];
+          if (prev && !prev.startsWith("[번역 중단") && !prev.startsWith("[API 차단") && !isUntranslatedJapanese(t, prev)) return;
+          tagged.push({ id: tagged.length, text: t, target: b, lineIdx: li });
+        });
+        b.outArr = (b.existingOut && b.existingOut.length === b.allLines.length) ? b.existingOut.slice() : b.allLines.map(() => "");
+      }
+      if (!tagged.length) return;
+      const sys = buildSystemPrompt();
+      if (!currentAbort) currentAbort = new AbortController();
+      let remaining = tagged.slice();
+      for (let pass = 1; pass <= 4 && remaining.length > 0; pass++) {
+        if (currentAbort.signal.aborted || batchState.stopRequested) {
+          throw new Error("번역을 중단했습니다. (진행된 분량 저장됨)");
+        }
+        setStatus(`${startLabel} 묶음 번역 중 (${tagged.length - remaining.length}/${tagged.length}문단 · ${pass}패스)`);
+        const prompt = remaining.map(it => `[${it.id}] ${it.text}`).join("\n");
+        const raw = await callAI(sys, prompt);
+        const parsed = parseTaggedOutput(raw, remaining.map(it => it.id));
+        const nextRem = [];
+        remaining.forEach((it, idx) => {
+          const ko = (parsed[idx] || "").trim();
+          if (ko && !isUntranslatedJapanese(it.text, ko)) {
+            it.target.outArr[it.lineIdx] = applyReplace(ko);
+          } else {
+            nextRem.push(it);
+          }
+        });
+        remaining = nextRem;
+        if (remaining.length > 0) await new Promise(r => setTimeout(r, 400));
+      }
+      for (const b of packItems) {
+        if (b.workIdx >= 0 && b.outArr[b.workIdx] && !b.outArr[b.workIdx].startsWith("[API 차단")) {
+          const cleanKo = b.outArr[b.workIdx].trim();
+          if (b.workKey) workTitleCache[b.workKey] = cleanKo;
+          if (b.workTitle) workTitleCache[b.workTitle] = cleanKo;
+          saveWorkTitles();
+        }
+        const finalWorkTitleKo = (b.workKey && workTitleCache[b.workKey]) || workTitleCache[b.workTitle] || b.cachedWt || b.workTitle;
+        const finalTitleKo = b.titleIdx >= 0 ? (b.outArr[b.titleIdx] || b.epTitleOrig) : (b.epTitleSameAsWork ? finalWorkTitleKo : b.epTitleOrig);
+        b.finalItem = {
+          url: b.ep.url || b.meta.url,
+          workTitle: b.workTitle,
+          workTitleKo: finalWorkTitleKo,
+          chapterTitle: b.chTitle,
+          chapterTitleKo: b.chapIdx >= 0 ? (b.outArr[b.chapIdx] || b.chTitle) : "",
+          chapterIndex: b.meta.chapterIndex || 0,
+          episodeIndex: b.globalNum,
+          isFirstInChapter: b.isFirst,
+          titleOrig: b.epTitleOrig,
+          titleKo: finalTitleKo,
+          parasOrig: b.ep.paragraphs || [],
+          parasKo: b.outArr.slice(b.headLines.length),
+          prevUrl: b.ep.prevUrl || "",
+          nextUrl: b.ep.nextUrl || ""
+        };
+        saveToCache(b.finalItem);
+      }
+    }
+
     document.getElementById("batchRunBtn").addEventListener("click", async () => {
       if (!batchState.episodes.length || batchState.running) return;
       const s = Math.max(1, parseInt(document.getElementById("batchStart").value, 10) || 1);
@@ -3632,8 +3740,88 @@
       const followNext = (e === batchState.episodes.length);
       const seenUrls = new Set(queue.map(q => q.url));
       let skippedCount = 0;
+      const useLocalPack = Boolean(document.getElementById("localPackShortEps")?.checked);
+      const localMaxChars = Math.max(800, Number(cfg.chunkChars) || 3000);
       try {
-        for (let i = 0; i < queue.length; i++) {
+        if (useLocalPack) {
+          let pack = [];
+          let packLen = 0;
+          const pushDone = (done, firstRefIdx) => {
+            batchState.results.push(done);
+            if (batchState.results.length === 1) {
+              const firstIdx = Math.max(0, firstRefIdx);
+              renderEpisode({
+                ...done,
+                episodeIndex: done.episodeIndex || (firstIdx + 1),
+                prevUrl: firstIdx > 0 ? batchState.episodes[firstIdx - 1].url : done.prevUrl,
+                nextUrl: firstIdx < batchState.episodes.length - 1 ? batchState.episodes[firstIdx + 1].url : done.nextUrl
+              });
+            }
+          };
+          const flushLocalPack = async () => {
+            if (!pack.length) return;
+            const epNums = pack.map(b => `${b.globalNum}화`).join("+");
+            currentRunningUrl = pack[0].meta.url;
+            renderBatchTocGrid();
+            setStatus(`일괄 묶음 번역 (${epNums} · ${packLen}자)`);
+            await translateLocalPackedEpisodes(pack, epNums);
+            for (const b of pack) pushDone(b.finalItem, s - 1);
+            renderBatchTocGrid();
+            setProgress(batchState.results.length / queue.length);
+            pack = [];
+            packLen = 0;
+          };
+          for (let i = 0; i < queue.length; i++) {
+            if (batchState.stopRequested) break;
+            const meta = queue[i];
+            const globalNum = s + i;
+            const hit = findSavedEpisode(meta.url);
+            const hasPartial = hit && Array.isArray(hit.parasKo) && hit.parasKo.some((t, idx) => (hit.parasOrig?.[idx] || "").trim() && !t);
+            if (hit && !hasPartial) {
+              pushDone({ ...hit, episodeIndex: globalNum, workTitleKo: hit.workTitleKo || workTitleCache[getWorkKey(meta.url, hit.workTitle || batchState.workTitle)] || "" }, s - 1);
+              renderBatchTocGrid();
+              setProgress((i + 1) / queue.length);
+              continue;
+            }
+            const ep = await callBridge("fetchEpisode", { url: meta.url });
+            if (ep.needsLogin) throw new Error("구독/로그인 회차입니다. 우측 상단에서 카쿠요무 로그인 후 다시 시도해 주세요.");
+            const origWorkTitle = (batchState.workTitle || ep.workTitle || "").trim();
+            const workKey = getWorkKey(ep.url || meta.url, origWorkTitle);
+            const cachedWt = (workKey && workTitleCache[workKey]) || (origWorkTitle && workTitleCache[origWorkTitle]) || "";
+            const needWorkTitle = Boolean(origWorkTitle && !cachedWt);
+            const chTitle = meta.chapterTitle || ep.chapterTitle || "";
+            const isFirst = Boolean(meta.isFirstInChapter || (chTitle && !ep.prevUrl));
+            const epTitleOrig = (ep.title || "").trim();
+            const epTitleSameAsWork = Boolean(origWorkTitle && epTitleOrig && normTitle(epTitleOrig) === normTitle(origWorkTitle));
+            const headLines = [];
+            let workIdx = -1; if (needWorkTitle) { workIdx = headLines.length; headLines.push(origWorkTitle); }
+            let chapIdx = -1; if (isFirst && chTitle) { chapIdx = headLines.length; headLines.push(chTitle); }
+            let titleIdx = -1; if (epTitleOrig && !epTitleSameAsWork) { titleIdx = headLines.length; headLines.push(epTitleOrig); }
+            const allLines = [...headLines, ...(ep.paragraphs || [])];
+            const existingOut = hasPartial ? [...headLines.map(() => ""), ...(hit.parasKo || [])] : null;
+            const estLen = allLines.reduce((acc, t) => acc + String(t || "").trim().length + 6, 0);
+            if (estLen > localMaxChars) {
+              await flushLocalPack();
+              currentRunningUrl = meta.url;
+              renderBatchTocGrid();
+              const done = await translateSingleEpisodeObj(meta.url, {
+                workTitle: batchState.workTitle,
+                chapterTitle: meta.chapterTitle || "",
+                chapterIndex: meta.chapterIndex || 0,
+                episodeIndex: globalNum,
+                isFirstInChapter: Boolean(meta.isFirstInChapter)
+              }, false, true);
+              pushDone(done, s - 1);
+              renderBatchTocGrid();
+              setProgress((i + 1) / queue.length);
+              continue;
+            }
+            if (pack.length && packLen + estLen > localMaxChars) await flushLocalPack();
+            pack.push({ meta, globalNum, ep, workTitle: origWorkTitle, workKey, cachedWt, needWorkTitle, chTitle, isFirst, epTitleOrig, epTitleSameAsWork, existingOut, headLines, allLines, workIdx, chapIdx, titleIdx });
+            packLen += estLen;
+          }
+          await flushLocalPack();
+        } else for (let i = 0; i < queue.length; i++) {
           if (batchState.stopRequested) break;
           const meta = queue[i];
           const globalNum = s + i;
@@ -4572,18 +4760,30 @@
     }
 
     function openBetaOptModal() {
+      const isBgMode = window.__appEnvMode === "bg";
+      const bgUrl = (document.getElementById("bgWorkUrlInput")?.value || "").trim();
       const orig = (batchState.workTitle || currentEpisode?.workTitle || "").trim();
-      if (!orig) return toast("먼저 소설 목차나 회차를 불러와 주세요.");
-      const sample = getBetaSampleEpisodeText();
-      boContext = { origTitle: orig, sampleText: sample.text, recommendedChunkChars: Number(cfg.chunkChars) || 3000 };
-      document.getElementById("boWorkTitle").textContent = orig;
+      if (!orig && !(isBgMode && isNovelWorkUrl(bgUrl))) {
+        return toast(isBgMode ? "먼저 백그라운드 작품 URL을 입력해 주세요." : "먼저 소설 목차나 회차를 불러와 주세요.");
+      }
+      const sample = orig ? getBetaSampleEpisodeText() : { text: "", label: "번역 시작 전: 분석 실행 시 목차 + 1~2화를 자동으로 불러옵니다." };
+      boContext = {
+        origTitle: orig || bgUrl,
+        bgUrl: (isBgMode && isNovelWorkUrl(bgUrl)) ? bgUrl : "",
+        prefetchedToc: null,
+        sampleText: sample.text,
+        recommendedChunkChars: Number((isBgMode ? getBgTransCfg().chunkChars : cfg.chunkChars)) || 3000
+      };
+      document.getElementById("boWorkTitle").textContent = orig || bgUrl;
       document.getElementById("boSampleInfo").textContent = sample.label;
       document.getElementById("boRevertBtn").style.display = getBetaOptBackup() ? "inline-flex" : "none";
       document.getElementById("boResultBox").style.display = "none";
       document.getElementById("boApplyBtn").disabled = true;
-      document.getElementById("boStatus").textContent = getBetaOptBackup()
-        ? "현재 베타 최적화 설정이 적용된 상태입니다. 다시 분석하거나 '적용 취소 · 원래대로 복구'를 누를 수 있습니다."
-        : "'AI로 최적화안 생성'을 누르면 작품 특성에 맞춘 압축 프롬프트, 권장 청크 크기, 핵심 용어 노트를 제안합니다.";
+      document.getElementById("boStatus").textContent = isBgMode && boContext.bgUrl && !orig
+        ? "'AI로 최적화안 생성'을 누르면 로컬 API 키로 목차와 1~2화 원문을 불러와 번역 시작 전에 최적화안을 제안합니다."
+        : (getBetaOptBackup()
+            ? "현재 베타 최적화 설정이 적용된 상태입니다. 다시 분석하거나 '적용 취소 · 원래대로 복구'를 누를 수 있습니다."
+            : "'AI로 최적화안 생성'을 누르면 작품 특성에 맞춘 압축 프롬프트, 권장 청크 크기, 핵심 용어 노트를 제안합니다.");
       document.getElementById("betaOptModal").classList.add("open");
     }
 
@@ -4593,10 +4793,43 @@
       btn.disabled = true;
       statusEl.textContent = "Gemini가 작품 정보와 샘플을 분석해 최적화안을 생성 중입니다...";
       try {
-        const eps = getStructureSourceEpisodes().slice(0, 40);
+        let eps = getStructureSourceEpisodes().slice(0, 40);
+        // 백그라운드 번역 시작 전: URL에서 목차 + 1~2화 원문을 로컬 브리지로 직접 불러와 분석에 사용
+        if (window.__appEnvMode === "bg" && boContext.bgUrl && (!eps.length || !boContext.sampleText)) {
+          statusEl.textContent = "목차와 초반 1~2화 원문을 불러오는 중입니다...";
+          const toc = await callBridge("fetchToc", { url: boContext.bgUrl });
+          if (toc?.workTitle) {
+            boContext.origTitle = toc.workTitle;
+            document.getElementById("boWorkTitle").textContent = toc.workTitle;
+          }
+          const tocEps = Array.isArray(toc?.episodes) ? toc.episodes : [];
+          eps = tocEps.slice(0, 40).map((ep, idx) => ({
+            idx: idx + 1,
+            titleOrig: ep.title || `${idx + 1}화`
+          }));
+          const pickEps = tocEps.slice(0, 2);
+          const fetchedSamples = [];
+          for (let pi = 0; pi < pickEps.length; pi++) {
+            try {
+              const epData = await callBridge("fetchEpisode", { url: pickEps[pi].url });
+              if (!epData?.needsLogin && Array.isArray(epData?.paragraphs) && epData.paragraphs.length) {
+                const body = epData.paragraphs.join("\n").slice(0, 1800);
+                fetchedSamples.push(`[${pi + 1}화: ${epData.title || pickEps[pi].title || ""}]\n${body}`);
+              }
+            } catch {}
+          }
+          if (fetchedSamples.length) {
+            boContext.sampleText = fetchedSamples.join("\n\n");
+            document.getElementById("boSampleInfo").textContent = `목차 ${tocEps.length}화 + ${fetchedSamples.length}화 원문 (${boContext.sampleText.length}자) 자동 참조`;
+          } else {
+            document.getElementById("boSampleInfo").textContent = `목차 ${tocEps.length}화 참조 (본문 접근 불가 · 로그인/R18 확인)`;
+          }
+          statusEl.textContent = "로컬 API 키로 최적화안을 생성 중입니다...";
+        }
+        const activeCfg = window.__appEnvMode === "bg" ? getBgTransCfg() : cfg;
         const tocSample = eps.map(e => `${e.idx}. ${e.titleOrig}`).join("\n");
-        const curPrompt = cfg.systemPrompt || DEFAULT_PROMPT;
-        const curChunk = Number(cfg.chunkChars) || 3000;
+        const curPrompt = activeCfg.systemPrompt || cfg.systemPrompt || DEFAULT_PROMPT;
+        const curChunk = Number(activeCfg.chunkChars || cfg.chunkChars) || 3000;
 
         const sys = `당신은 웹소설 AI 번역 비용·품질 최적화 엔지니어입니다.
 작품 제목, 목차 일부, 본문 샘플, 현재 시스템 프롬프트를 보고 **순수 JSON**으로만 응답하세요.
@@ -5121,7 +5354,9 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
     }
 
     let bgProgHideTimer = null;
+    let bgAutoRefreshing = false;
     function setBgLoadProgress(label, pct, done = false) {
+      if (bgAutoRefreshing) return;
       const wrap = document.getElementById("bgLoadProgressWrap");
       const txt = document.getElementById("bgLoadProgressText");
       const pctEl = document.getElementById("bgLoadProgressPct");
@@ -5214,7 +5449,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
           try { files = await bgGhFetch(`/contents/translations/${encodeURIComponent(w.name)}?ref=${encodeURIComponent(bgCfg.branch)}`); } catch (e) {}
           const arr = Array.isArray(files) ? files : [];
           const epFiles = arr.filter(f => /^ep_\d+\.json$/.test(f.name)).sort();
-          let displayTitle = getLockedWorkTitle(`https://kakuyomu.jp/works/${w.name}`, "") || `작품 #${w.id}`;
+          let displayTitle = getLockedWorkTitle(/^n[a-z0-9]+$/i.test(w.name) ? `https://ncode.syosetu.com/${w.name}/` : `https://kakuyomu.jp/works/${w.name}`, "") || `작품 #${w.id}`;
           let statText = "";
           let metaObj = null;
           let statusObj = null;
@@ -5408,27 +5643,130 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       }
     }
 
-    async function bgRefreshAll() {
+    async function bgRefreshAll(isAuto = false) {
       if (!bgCfg.repo || !bgCfg.token) return;
-      setBgLoadProgress("실행 현황 새로고침 중...", 15);
-      const hasActive = await bgLoadRuns();
-      setBgLoadProgress("저장된 번역본 확인 중...", 30);
-      await bgLoadWorks();
-      setBgLoadProgress("새로고침 완료", 100, true);
-      clearTimeout(bgPollTimer);
       const lbl = document.getElementById("bgAutoLabel");
-      if (hasActive && document.getElementById("bgPanel").style.display !== "none") {
-        lbl.textContent = "진행 중 · 10초마다 자동 갱신";
-        bgPollTimer = setTimeout(bgRefreshAll, 10000);
+      bgAutoRefreshing = Boolean(isAuto);
+      if (isAuto && lbl) {
+        lbl.innerHTML = `<span class="bg-spinner"></span>갱신 중...`;
       } else {
-        lbl.textContent = "실행 후 앱을 꺼 두셔도 서버에서 계속 진행됩니다.";
+        setBgLoadProgress("실행 현황 새로고침 중...", 15);
+      }
+      let hasActive = false;
+      try {
+        hasActive = await bgLoadRuns();
+        if (!isAuto) setBgLoadProgress("저장된 번역본 확인 중...", 30);
+        await bgLoadWorks();
+        if (!isAuto) setBgLoadProgress("새로고침 완료", 100, true);
+      } finally {
+        bgAutoRefreshing = false;
+      }
+      clearTimeout(bgPollTimer);
+      if (lbl) {
+        if (hasActive && document.getElementById("bgPanel").style.display !== "none") {
+          lbl.textContent = "진행 중 · 7초마다 자동 갱신";
+          bgPollTimer = setTimeout(() => bgRefreshAll(true), 7000);
+        } else {
+          lbl.textContent = "실행 후 앱을 꺼 두셔도 서버에서 계속 진행됩니다.";
+        }
       }
     }
 
     window.__appEnvMode = "local";
+    window.__modeSnapshots = { local: null, bg: null };
+
+    function captureModeSnapshot() {
+      const bp = document.getElementById("batchPanel");
+      return {
+        currentEpisode: currentEpisode ? { ...currentEpisode } : null,
+        batchState: {
+          workTitle: batchState.workTitle || "",
+          workTitleKo: batchState.workTitleKo || "",
+          episodes: Array.isArray(batchState.episodes) ? batchState.episodes.slice() : [],
+          results: Array.isArray(batchState.results) ? batchState.results.slice() : [],
+          running: false,
+          stopRequested: false
+        },
+        batchPanelVisible: bp ? bp.style.display === "block" : false,
+        batchWorkTitle: document.getElementById("batchWorkTitle")?.textContent || "소설 목차",
+        batchCountInfo: document.getElementById("batchCountInfo")?.textContent || ""
+      };
+    }
+
+    function clearActiveNovelUI(emptyMsg = "") {
+      currentEpisode = null;
+      batchState = { workTitle: "", workTitleKo: "", episodes: [], results: [], running: false, stopRequested: false };
+      const bp = document.getElementById("batchPanel");
+      if (bp) bp.style.display = "none";
+      const grid = document.getElementById("batchTocGrid");
+      if (grid) grid.innerHTML = "";
+      const meta = document.getElementById("readerMeta");
+      const chap = document.getElementById("readerChapter");
+      const title = document.getElementById("readerTitle");
+      const box = document.getElementById("readerContent");
+      const rExit = document.getElementById("readerExitBtn");
+      if (meta) { meta.textContent = ""; meta.style.display = "none"; }
+      if (chap) { chap.textContent = ""; chap.style.display = "none"; }
+      if (title) { title.textContent = ""; title.style.display = "none"; }
+      if (rExit) rExit.style.display = "none";
+      if (box) {
+        box.innerHTML = `<div class="empty-state" style="padding:36px 16px; text-align:center; color:var(--text-muted); font-size:13.5px;">${emptyMsg || (window.__appEnvMode === "bg" ? "백그라운드 저장된 번역본에서 '앱으로 불러오기'를 누르면 여기에 표시됩니다." : "카쿠요무 또는 나로우 주소를 입력하거나 일본어 원문을 붙여넣어 주세요.")}</div>`;
+      }
+      ["prevEpBtn", "nextEpBtn", "retranslateBtn", "downloadBtn", "exportTxtBtn", "exportDocBtn", "exportPdfBtn", "openExportPickerBtn"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = true;
+      });
+    }
+
+    function restoreModeSnapshot(snap) {
+      if (!snap || (!snap.currentEpisode && !snap.batchPanelVisible)) {
+        clearActiveNovelUI();
+        return;
+      }
+      batchState = {
+        ...snap.batchState,
+        episodes: snap.batchState.episodes.slice(),
+        results: snap.batchState.results.slice()
+      };
+      const bp = document.getElementById("batchPanel");
+      if (bp) bp.style.display = snap.batchPanelVisible ? "block" : "none";
+      const bwt = document.getElementById("batchWorkTitle");
+      if (bwt) bwt.textContent = snap.batchWorkTitle || "소설 목차";
+      const bci = document.getElementById("batchCountInfo");
+      if (bci) bci.textContent = snap.batchCountInfo || "";
+      const hasRes = batchState.results.length > 0;
+      ["exportTxtBtn", "exportDocBtn", "exportPdfBtn", "openExportPickerBtn"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !hasRes;
+      });
+      if (snap.batchPanelVisible) renderBatchTocGrid();
+      if (snap.currentEpisode) {
+        renderEpisode(snap.currentEpisode);
+      } else {
+        const box = document.getElementById("readerContent");
+        if (box) box.innerHTML = "";
+        const rExit = document.getElementById("readerExitBtn");
+        if (rExit) rExit.style.display = "none";
+      }
+    }
+
+    function exitCurrentNovel() {
+      const m = window.__appEnvMode === "bg" ? "bg" : "local";
+      window.__modeSnapshots[m] = null;
+      clearActiveNovelUI();
+      toast("열려 있던 소설에서 나왔습니다. (저장된 번역 기록은 유지됩니다)");
+    }
+    document.getElementById("exitNovelBtn")?.addEventListener("click", exitCurrentNovel);
+    document.getElementById("readerExitBtn")?.addEventListener("click", exitCurrentNovel);
+
     function setEnvMode(mode, switchTab = true) {
+      const prevMode = window.__appEnvMode === "bg" ? "bg" : "local";
       const isBg = mode === "bg";
-      window.__appEnvMode = isBg ? "bg" : "local";
+      const nextMode = isBg ? "bg" : "local";
+      if (prevMode !== nextMode) {
+        window.__modeSnapshots[prevMode] = captureModeSnapshot();
+      }
+      window.__appEnvMode = nextMode;
       document.querySelectorAll(".env-mode-btn").forEach(b => {
         const on = b.dataset.envMode === window.__appEnvMode;
         b.style.background = on ? "var(--accent, #3D6B56)" : "transparent";
@@ -5445,11 +5783,13 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
         if (textP) textP.style.display = "none";
         if (bgP) bgP.style.display = "block";
         if (brr) brr.style.display = "none";
+        if (prevMode !== nextMode) restoreModeSnapshot(window.__modeSnapshots.bg);
         if (typeof window.__onOpenBgTab === "function") window.__onOpenBgTab();
       } else {
         if (localTabs) localTabs.style.display = "";
         if (bgP) bgP.style.display = "none";
         if (brr) brr.style.display = "";
+        if (prevMode !== nextMode) restoreModeSnapshot(window.__modeSnapshots.local);
         if (switchTab) {
           const urlTab = document.querySelector('.mode-tab[data-mode="url"]');
           if (urlTab) urlTab.click();
@@ -5500,10 +5840,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       }
       document.getElementById("bgQuoteSelect").value = tCfg.quoteStyle || bgCfg.quote || "keep";
       updateBgSyncedSummary();
-      const curUrl = (document.getElementById("urlInput")?.value || "").trim();
-      if (curUrl.includes("kakuyomu.jp/works/") && !document.getElementById("bgWorkUrlInput").value.trim()) {
-        document.getElementById("bgWorkUrlInput").value = curUrl;
-      }
+      // 로컬 URL과 백그라운드 URL은 독립적으로 유지합니다.
       if (bgCfg.repo && bgCfg.token) {
         bgCheckConn().then(ok => { if (ok) bgRefreshAll(); });
       }
@@ -5679,7 +6016,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
     });
     document.getElementById("bgStartBtn")?.addEventListener("click", async () => {
       const workUrl = document.getElementById("bgWorkUrlInput").value.trim();
-      if (!workUrl.includes("kakuyomu.jp/works/")) return toast("올바른 카쿠요무 작품 URL을 입력해 주세요.");
+      if (!isNovelWorkUrl(workUrl)) return toast("올바른 카쿠요무 또는 나로우(ncode.syosetu.com) URL을 입력해 주세요.");
       bgCfg.model = document.getElementById("bgModelSelect").value;
       bgCfg.quote = document.getElementById("bgQuoteSelect").value;
       saveBgCfg();
@@ -5759,7 +6096,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
         btn.disabled = false;
       }
     });
-    document.getElementById("bgRefreshBtn")?.addEventListener("click", bgRefreshAll);
+    document.getElementById("bgRefreshBtn")?.addEventListener("click", () => bgRefreshAll(false));
 
   </script>
 </body>

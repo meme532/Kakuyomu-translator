@@ -724,6 +724,53 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
             if self.mode == "toc" {
                 js = """
                 (() => {
+                  // 소설가가 되자(나로우: ncode/novel18.syosetu.com) 목차 파싱
+                  if (location.hostname.includes('syosetu.com')) {
+                    const ncodeM = location.pathname.match(/^\/([a-z0-9]+)/i);
+                    const ncode = ncodeM ? ncodeM[1].toLowerCase() : '';
+                    const baseHost = location.origin;
+                    const titleEl = document.querySelector('.p-novel__title, .novel_title, h1');
+                    const workTitle = titleEl ? (titleEl.textContent || '').trim() : ncode;
+                    const episodes = [];
+                    const seen = new Set();
+                    let globalEp = 0;
+                    let chIdx = 0;
+                    let lastCh = '';
+
+                    const parseDoc = (doc) => {
+                      const container = doc.querySelector('.p-eplist, .index_box') || doc;
+                      const nodes = container.querySelectorAll('.p-eplist__chapter-title, .chapter_title, .p-eplist__subtitle, .subtitle a');
+                      nodes.forEach(node => {
+                        if (node.classList.contains('p-eplist__chapter-title') || node.classList.contains('chapter_title')) {
+                          const ct = (node.textContent || '').replace(/\s+/g, ' ').trim();
+                          if (ct) { lastCh = ct; chIdx += 1; }
+                          return;
+                        }
+                        const a = node.tagName === 'A' ? node : node.querySelector('a');
+                        if (!a) return;
+                        const rawHref = a.getAttribute('href') || '';
+                        const em = rawHref.match(/^\/([a-z0-9]+)\/(\d+)\/?$/i) || (a.href || '').match(/\/([a-z0-9]+)\/(\d+)\/?$/i);
+                        if (!em) return;
+                        const fullUrl = baseHost + '/' + em[1].toLowerCase() + '/' + em[2] + '/';
+                        if (seen.has(fullUrl)) return;
+                        seen.add(fullUrl);
+                        globalEp += 1;
+                        const isFirst = lastCh.length > 0 && (episodes.length === 0 || episodes[episodes.length - 1].chapterTitle !== lastCh);
+                        episodes.push({
+                          url: fullUrl,
+                          title: (a.textContent || '').replace(/\s+/g, ' ').trim() || ('Episode ' + globalEp),
+                          chapterTitle: lastCh,
+                          chapterIndex: lastCh ? chIdx : 0,
+                          episodeIndex: globalEp,
+                          globalIndex: globalEp,
+                          isFirstInChapter: isFirst
+                        });
+                      });
+                    };
+
+                    parseDoc(document);
+                    return { workTitle, episodes };
+                  }
                   const workId = (location.pathname.split('/works/')[1] || '').split('/')[0];
                   const workEl = document.querySelector('#workTitle a, h1 a, h1');
                   let workTitle = workEl ? (workEl.textContent || '').trim() : document.title;
@@ -737,7 +784,7 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                       const apollo = (json.props && json.props.pageProps && json.props.pageProps.__APOLLO_STATE__) || {};
                       const workObj = apollo['Work:' + workId];
                       if (workObj && workObj.title) workTitle = workObj.title;
-                      const tocRefs = (workObj && workObj.tableOfContents) || [];
+                      const tocRefs = (workObj && (workObj.tableOfContentsV2 || workObj.tableOfContents)) || [];
                       let globalEp = 0;
                       let chIdx = 0;
                       tocRefs.forEach(ref => {
@@ -801,6 +848,33 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
             } else {
                 js = """
             (() => {
+              // 소설가가 되자(나로우: ncode/novel18.syosetu.com) 본문 파싱
+              if (location.hostname.includes('syosetu.com')) {
+                const titleEl = document.querySelector('.p-novel__title--rensai, .p-novel__title, .novel_subtitle, h1');
+                const workEl = document.querySelector('.c-announce a[href^="/n"], .contents1 a, header a[href^="/n"]');
+                const bodyNodes = document.querySelectorAll('.p-novel__body p, .p-novel__text p, #novel_honbun p');
+                const paragraphs = [];
+                bodyNodes.forEach(p => {
+                  const clone = p.cloneNode(true);
+                  clone.querySelectorAll('rt, rp').forEach(r => r.remove());
+                  paragraphs.push(clone.textContent || '');
+                });
+                const prevEl = document.querySelector('.c-pager__item--before, .novel_bn a:first-child');
+                const nextEl = document.querySelector('.c-pager__item--next, .novel_bn a:last-child');
+                const chapEl = document.querySelector('.chapter_title, .p-eplist__chapter-title');
+                const isPrev = prevEl && /\/[a-z0-9]+\/\d+/i.test(prevEl.getAttribute('href') || '');
+                const isNext = nextEl && /\/[a-z0-9]+\/\d+/i.test(nextEl.getAttribute('href') || '');
+                return {
+                  url: location.href,
+                  workTitle: workEl ? (workEl.textContent || '').trim() : '',
+                  chapterTitle: chapEl ? (chapEl.textContent || '').trim() : '',
+                  title: titleEl ? (titleEl.textContent || '').trim() : '',
+                  paragraphs,
+                  prevUrl: isPrev ? prevEl.href : '',
+                  nextUrl: isNext ? nextEl.href : '',
+                  needsLogin: false
+                };
+              }
               const titleEl = document.querySelector('.widget-episodeTitle, h1');
               const workEl = document.querySelector('.contentMain-header-workTitle a, #contentMain-header-workTitle');
               const bodyEl = document.querySelector('.widget-episodeBody, .js-episode-body');

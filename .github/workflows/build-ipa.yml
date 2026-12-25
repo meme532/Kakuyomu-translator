@@ -9,6 +9,9 @@ on:
       - 'project.yml'
       - '.github/workflows/build-ipa.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15-intel
@@ -45,12 +48,39 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             AD_HOC_CODE_SIGNING_ALLOWED=YES
 
-      - name: Package IPA
+      - name: Stamp Version & Package IPA
+        id: meta
         run: |
+          APP_SRC="build/Build/Products/Release-iphoneos/KakuyomuReader.app"
+          INFO_PLIST="$APP_SRC/Info.plist"
+          BRANCH="${GITHUB_REF_NAME}"
+          RUN_NUM="${GITHUB_RUN_NUMBER}"
+          VERSION="1.0.${RUN_NUM}"
+          TAG_NAME="v${VERSION}"
+          DATE_ISO=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$INFO_PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $RUN_NUM" "$INFO_PLIST"
+
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$INFO_PLIST")
+          APP_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$INFO_PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Print :CFBundleName" "$INFO_PLIST")
+
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/KakuyomuReader.app Payload/
+          cp -r "$APP_SRC" Payload/
           zip -r KakuyomuReader.ipa Payload
           rm -rf Payload
+
+          SIZE_BYTES=$(stat -f%z "KakuyomuReader.ipa")
+
+          {
+            echo "bundle_id=$BUNDLE_ID"
+            echo "app_name=$APP_NAME"
+            echo "version=$VERSION"
+            echo "tag_name=$TAG_NAME"
+            echo "date_iso=$DATE_ISO"
+            echo "size_bytes=$SIZE_BYTES"
+            echo "branch=$BRANCH"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
@@ -58,3 +88,75 @@ jobs:
           name: KakuyomuReader-ipa
           path: KakuyomuReader.ipa
           retention-days: 30
+
+      - name: Create GitHub Release & Upload IPA
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: "${{ steps.meta.outputs.app_name }} ${{ steps.meta.outputs.version }}"
+          files: KakuyomuReader.ipa
+          body: "Automated build #${{ github.run_number }} (${{ steps.meta.outputs.date_iso }})"
+          make_latest: "true"
+
+      - name: Generate Feather apps.json
+        env:
+          APP_NAME: ${{ steps.meta.outputs.app_name }}
+          BUNDLE_ID: ${{ steps.meta.outputs.bundle_id }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          DATE_ISO: ${{ steps.meta.outputs.date_iso }}
+          SIZE_BYTES: ${{ steps.meta.outputs.size_bytes }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ steps.meta.outputs.branch }}
+        run: |
+          python3 - << 'PY'
+          import json, os
+
+          repo = os.environ["REPO"]
+          owner = os.environ["OWNER"]
+          branch = os.environ["BRANCH"]
+          tag = os.environ["TAG_NAME"]
+          ver = os.environ["VERSION"]
+          app_name = os.environ["APP_NAME"]
+          bundle_id = os.environ["BUNDLE_ID"]
+
+          data = {
+              "name": f"{app_name} Repo",
+              "identifier": f"{bundle_id}.repo",
+              "sourceURL": f"https://raw.githubusercontent.com/{repo}/{branch}/apps.json",
+              "apps": [
+                  {
+                      "name": app_name,
+                      "bundleIdentifier": bundle_id,
+                      "developerName": owner,
+                      "localizedDescription": "카쿠요무 & 나로우 AI 번역기 (GitHub Actions 자동 빌드)",
+                      "versions": [
+                          {
+                              "version": ver,
+                              "date": os.environ["DATE_ISO"],
+                              "downloadURL": f"https://github.com/{repo}/releases/download/{tag}/KakuyomuReader.ipa",
+                              "size": int(os.environ["SIZE_BYTES"]),
+                              "localizedDescription": f"자동 빌드 {tag}"
+                          }
+                      ]
+                  }
+              ]
+          }
+          with open("apps.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+
+      - name: Commit & Push apps.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps.json
+          if git diff --cached --quiet; then
+            echo "No changes to apps.json"
+            exit 0
+          fi
+          git commit -m "chore: update apps.json to ${{ steps.meta.outputs.tag_name }}"
+          git pull --rebase --autostash origin "${{ steps.meta.outputs.branch }}" || true
+          git push origin "HEAD:${{ steps.meta.outputs.branch }}"
