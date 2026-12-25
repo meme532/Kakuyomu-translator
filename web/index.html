@@ -647,6 +647,7 @@
     <header class="topbar">
       <div class="brand" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>카쿠요무 번역기</span>
+        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2026.12.25-1</span>
         <span id="envBadge" class="badge">웹 모드</span>
         <div id="envModeToggle" style="display:inline-flex; align-items:center; background:var(--surface-2, #EEF2EF); border:1px solid var(--border); border-radius:999px; padding:2px; gap:2px;">
           <button type="button" data-env-mode="local" class="env-mode-btn active" style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; border:0; background:var(--accent, #3D6B56); color:#fff; cursor:pointer;">로컬</button>
@@ -5295,6 +5296,12 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
 
   
     // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
+    const APP_WEB_VERSION = "v2026.12.25-1";
+    (function renderAppVersion() {
+      const el = document.getElementById("appVersionBadge");
+      if (el) el.textContent = APP_WEB_VERSION;
+    })();
+
     const BG_CFG_KEY = "kakuyomu_bg_ui_cfg_v1";
     let bgCfg = { repo: "", branch: "main", token: "", model: "gemini-3.6-flash", quote: "keep" };
     try { bgCfg = { ...bgCfg, ...JSON.parse(localStorage.getItem(BG_CFG_KEY) || "{}") }; } catch (e) {}
