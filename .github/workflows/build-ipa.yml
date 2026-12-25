@@ -121,27 +121,48 @@ jobs:
           app_name = os.environ["APP_NAME"]
           bundle_id = os.environ["BUNDLE_ID"]
 
+          icon_url = f"https://raw.githubusercontent.com/{repo}/{branch}/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
+          build_num = os.environ.get("GITHUB_RUN_NUMBER", "1")
           data = {
               "name": f"{app_name} Repo",
+              "subtitle": "카쿠요무 & 나로우 AI 번역기",
+              "description": "GitHub Actions 자동 빌드 Feather/AltStore 저장소",
               "identifier": f"{bundle_id}.repo",
               "sourceURL": f"https://raw.githubusercontent.com/{repo}/{branch}/apps.json",
+              "iconURL": icon_url,
+              "website": f"https://github.com/{repo}",
+              "tintColor": "#3D6B56",
+              "featuredApps": [bundle_id],
               "apps": [
                   {
                       "name": app_name,
                       "bundleIdentifier": bundle_id,
                       "developerName": owner,
-                      "localizedDescription": "카쿠요무 & 나로우 AI 번역기 (GitHub Actions 자동 빌드)",
+                      "subtitle": "카쿠요무 & 나로우 AI 번역기",
+                      "localizedDescription": "카쿠요무 & 나로우 웹소설을 AI로 번역해 읽고 PDF/DOC/TXT로 내보내는 앱입니다.",
+                      "iconURL": icon_url,
+                      "tintColor": "#3D6B56",
+                      "category": "books",
+                      "screenshotURLs": [],
+                      "screenshots": {},
+                      "appPermissions": {
+                          "entitlements": [],
+                          "privacy": {}
+                      },
                       "versions": [
                           {
                               "version": ver,
+                              "buildVersion": str(build_num),
                               "date": os.environ["DATE_ISO"],
                               "downloadURL": f"https://github.com/{repo}/releases/download/{tag}/KakuyomuReader.ipa",
                               "size": int(os.environ["SIZE_BYTES"]),
+                              "minOSVersion": "16.0",
                               "localizedDescription": f"자동 빌드 {tag}"
                           }
                       ]
                   }
-              ]
+              ],
+              "news": []
           }
           with open("apps.json", "w", encoding="utf-8") as f:
               json.dump(data, f, ensure_ascii=False, indent=2)
