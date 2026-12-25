@@ -4891,7 +4891,7 @@
           statusEl.textContent = "목차와 초반 1~2화 원문을 불러오는 중입니다...";
           const toc = (window.__bgPrefetchedToc && window.__bgPrefetchedToc.url === extractWorkMainUrl(boContext.bgUrl))
             ? window.__bgPrefetchedToc
-            : await callBridge("fetchToc", { url: extractWorkMainUrl(boContext.bgUrl) || boContext.bgUrl });
+            : await callBridge("fetchWorkToc", { url: extractWorkMainUrl(boContext.bgUrl) || boContext.bgUrl });
           if (toc?.episodes?.length && !window.__bgPrefetchedToc) {
             window.__bgPrefetchedToc = { url: extractWorkMainUrl(boContext.bgUrl) || boContext.bgUrl, workTitle: toc.workTitle || "", episodes: toc.episodes };
           }
@@ -5392,7 +5392,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
 
   
     // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
-    const APP_WEB_VERSION = "v2026.12.26-8";
+    const APP_WEB_VERSION = "v2026.12.26-9";
     (function renderAppVersion() {
       const el = document.getElementById("appVersionBadge");
       if (el) el.textContent = APP_WEB_VERSION;
@@ -6050,7 +6050,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       const oldTxt = btn ? btn.textContent : "목차 확인";
       if (btn) { btn.disabled = true; btn.textContent = "확인 중..."; }
       try {
-        const toc = await callBridge("fetchToc", { url: workUrl });
+        const toc = await callBridge("fetchWorkToc", { url: workUrl });
         const eps = Array.isArray(toc?.episodes) ? toc.episodes : [];
         window.__bgPrefetchedToc = {
           url: workUrl,
@@ -6244,7 +6244,8 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       toast("토큰을 지웠습니다.");
     });
     document.getElementById("bgStartBtn")?.addEventListener("click", async () => {
-      const workUrl = document.getElementById("bgWorkUrlInput").value.trim();
+      const rawWorkUrl = document.getElementById("bgWorkUrlInput").value.trim();
+      const workUrl = extractWorkMainUrl(rawWorkUrl) || rawWorkUrl;
       if (!isNovelWorkUrl(workUrl)) return toast("올바른 카쿠요무 또는 나로우(ncode.syosetu.com) URL을 입력해 주세요.");
       const tCfg = getBgTransCfg();
       const provider = tCfg.provider || "gemini";
