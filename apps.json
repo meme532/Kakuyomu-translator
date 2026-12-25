@@ -1,22 +1,43 @@
 {
   "name": "KakuyomuReader Repo",
+  "subtitle": "카쿠요무 & 나로우 AI 번역기",
+  "description": "GitHub Actions 자동 빌드 Feather/AltStore 저장소",
   "identifier": "com.user.kakuyomureader.repo",
   "sourceURL": "https://raw.githubusercontent.com/meme532/Kakuyomu-translator/main/apps.json",
+  "iconURL": "https://raw.githubusercontent.com/meme532/Kakuyomu-translator/main/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+  "website": "https://github.com/meme532/Kakuyomu-translator",
+  "tintColor": "#3D6B56",
+  "featuredApps": [
+    "com.user.kakuyomureader"
+  ],
   "apps": [
     {
       "name": "KakuyomuReader",
       "bundleIdentifier": "com.user.kakuyomureader",
       "developerName": "meme532",
-      "localizedDescription": "카쿠요무 & 나로우 AI 번역기 (GitHub Actions 자동 빌드)",
+      "subtitle": "카쿠요무 & 나로우 AI 번역기",
+      "localizedDescription": "카쿠요무 & 나로우 웹소설을 AI로 번역해 읽고 PDF/DOC/TXT로 내보내는 앱입니다.",
+      "iconURL": "https://raw.githubusercontent.com/meme532/Kakuyomu-translator/main/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+      "tintColor": "#3D6B56",
+      "category": "books",
+      "screenshotURLs": [],
+      "screenshots": {},
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
       "versions": [
         {
-          "version": "1.0.55",
-          "date": "2026-12-25T08:54:12Z",
-          "downloadURL": "https://github.com/meme532/Kakuyomu-translator/releases/download/v1.0.55/KakuyomuReader.ipa",
-          "size": 2328528,
-          "localizedDescription": "자동 빌드 v1.0.55"
+          "version": "1.0.56",
+          "buildVersion": "56",
+          "date": "2026-12-25T09:00:26Z",
+          "downloadURL": "https://github.com/meme532/Kakuyomu-translator/releases/download/v1.0.56/KakuyomuReader.ipa",
+          "size": 2328530,
+          "minOSVersion": "16.0",
+          "localizedDescription": "자동 빌드 v1.0.56"
         }
       ]
     }
-  ]
+  ],
+  "news": []
 }
