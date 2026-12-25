@@ -1,0 +1,22 @@
+{
+  "name": "KakuyomuReader Repo",
+  "identifier": "com.user.kakuyomureader.repo",
+  "sourceURL": "https://raw.githubusercontent.com/meme532/Kakuyomu-translator/main/apps.json",
+  "apps": [
+    {
+      "name": "KakuyomuReader",
+      "bundleIdentifier": "com.user.kakuyomureader",
+      "developerName": "meme532",
+      "localizedDescription": "카쿠요무 & 나로우 AI 번역기 (GitHub Actions 자동 빌드)",
+      "versions": [
+        {
+          "version": "1.0.55",
+          "date": "2026-12-25T08:54:12Z",
+          "downloadURL": "https://github.com/meme532/Kakuyomu-translator/releases/download/v1.0.55/KakuyomuReader.ipa",
+          "size": 2328528,
+          "localizedDescription": "자동 빌드 v1.0.55"
+        }
+      ]
+    }
+  ]
+}
