@@ -647,7 +647,7 @@
     <header class="topbar">
       <div class="brand" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>카쿠요무 번역기</span>
-        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2026.12.25-1</span>
+        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2026.12.25-2</span>
         <span id="envBadge" class="badge">웹 모드</span>
         <div id="envModeToggle" style="display:inline-flex; align-items:center; background:var(--surface-2, #EEF2EF); border:1px solid var(--border); border-radius:999px; padding:2px; gap:2px;">
           <button type="button" data-env-mode="local" class="env-mode-btn active" style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; border:0; background:var(--accent, #3D6B56); color:#fff; cursor:pointer;">로컬</button>
@@ -772,6 +772,11 @@
                 <span id="batchCountInfo" style="color:var(--text-muted); font-size:12px;"></span>
                 <button type="button" id="exitNovelBtn" style="padding:3px 10px; font-size:12px; border-radius:999px;">나가기</button>
               </div>
+            </div>
+            <div id="batchSourceUrlRow" style="display:none; align-items:center; gap:6px; flex-wrap:wrap; margin:-2px 0 8px; padding:5px 9px; border-radius:8px; background:var(--bg-surface, #fff); border:1px solid var(--border); font-size:12px;">
+              <span style="color:var(--text-muted); flex-shrink:0;">원본 링크:</span>
+              <a id="batchSourceUrlLink" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent, #3D6B56); text-decoration:underline; word-break:break-all; flex:1; min-width:140px;"></a>
+              <button type="button" id="batchSourceUrlCopyBtn" style="padding:2px 8px; font-size:11px; border-radius:999px; flex-shrink:0;">복사</button>
             </div>
             <div class="batch-row" id="batchRangeRow">
               <label>시작 화 <input id="batchStart" type="number" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
@@ -5296,7 +5301,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
 
   
     // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
-    const APP_WEB_VERSION = "v2026.12.25-1";
+    const APP_WEB_VERSION = "v2026.12.25-2";
     (function renderAppVersion() {
       const el = document.getElementById("appVersionBadge");
       if (el) el.textContent = APP_WEB_VERSION;
@@ -5637,6 +5642,23 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
         if (bwt) bwt.textContent = batchState.workTitleKo || batchState.workTitle;
         const bci = document.getElementById("batchCountInfo");
         if (bci) bci.textContent = `백그라운드 ${imported.length}화 불러옴`;
+        const firstEpUrl = String(imported[0]?.url || "").trim();
+        let sourceWorkUrl = "";
+        const km = firstEpUrl.match(/^(https?:\/\/kakuyomu\.jp\/works\/\d+)/i);
+        const nm = firstEpUrl.match(/^(https?:\/\/(?:ncode|novel18)\.syosetu\.com\/[a-z0-9]+\/?)/i);
+        if (km) sourceWorkUrl = km[1];
+        else if (nm) sourceWorkUrl = nm[1].endsWith("/") ? nm[1] : nm[1] + "/";
+        else if (/^\d+$/.test(workRow.id)) sourceWorkUrl = `https://kakuyomu.jp/works/${workRow.id}`;
+        else if (/^n[a-z0-9]+$/i.test(workRow.id)) sourceWorkUrl = `https://ncode.syosetu.com/${workRow.id.toLowerCase()}/`;
+        if (sourceWorkUrl) {
+          batchState.sourceWorkUrl = sourceWorkUrl;
+          const sRow = document.getElementById("batchSourceUrlRow");
+          const sLink = document.getElementById("batchSourceUrlLink");
+          if (sLink) { sLink.href = sourceWorkUrl; sLink.textContent = sourceWorkUrl; }
+          if (sRow) sRow.style.display = "flex";
+          const bgUrlIn = document.getElementById("bgWorkUrlInput");
+          if (bgUrlIn && !bgUrlIn.value.trim()) bgUrlIn.value = sourceWorkUrl;
+        }
         renderBatchTocGrid();
         renderEpisode(imported[0]);
         if (bp) bp.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -5707,6 +5729,8 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       if (bp) bp.style.display = "none";
       const grid = document.getElementById("batchTocGrid");
       if (grid) grid.innerHTML = "";
+      const sRow = document.getElementById("batchSourceUrlRow");
+      if (sRow) sRow.style.display = "none";
       const meta = document.getElementById("readerMeta");
       const chap = document.getElementById("readerChapter");
       const title = document.getElementById("readerTitle");
@@ -5741,6 +5765,15 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       if (bwt) bwt.textContent = snap.batchWorkTitle || "소설 목차";
       const bci = document.getElementById("batchCountInfo");
       if (bci) bci.textContent = snap.batchCountInfo || "";
+      const sRow = document.getElementById("batchSourceUrlRow");
+      const sLink = document.getElementById("batchSourceUrlLink");
+      if (batchState.sourceWorkUrl && sRow && sLink) {
+        sLink.href = batchState.sourceWorkUrl;
+        sLink.textContent = batchState.sourceWorkUrl;
+        sRow.style.display = "flex";
+      } else if (sRow) {
+        sRow.style.display = "none";
+      }
       const hasRes = batchState.results.length > 0;
       ["exportTxtBtn", "exportDocBtn", "exportPdfBtn", "openExportPickerBtn"].forEach(id => {
         const el = document.getElementById(id);
@@ -5763,6 +5796,20 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       clearActiveNovelUI();
       toast("열려 있던 소설에서 나왔습니다. (저장된 번역 기록은 유지됩니다)");
     }
+    document.getElementById("batchSourceUrlCopyBtn")?.addEventListener("click", async () => {
+      const u = (document.getElementById("batchSourceUrlLink")?.textContent || "").trim();
+      if (!u) return;
+      try {
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(u);
+        else {
+          const ta = document.createElement("textarea");
+          ta.value = u; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+        }
+        toast("원본 작품 링크를 복사했습니다!");
+      } catch {
+        toast("복사에 실패했습니다.");
+      }
+    });
     document.getElementById("exitNovelBtn")?.addEventListener("click", exitCurrentNovel);
     document.getElementById("readerExitBtn")?.addEventListener("click", exitCurrentNovel);
 
