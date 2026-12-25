@@ -784,7 +784,7 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                       const apollo = (json.props && json.props.pageProps && json.props.pageProps.__APOLLO_STATE__) || {};
                       const workObj = apollo['Work:' + workId];
                       if (workObj && workObj.title) workTitle = workObj.title;
-                      const tocRefs = (workObj && (workObj.tableOfContentsV2 || workObj.tableOfContents)) || [];
+                      const tocRefs = (workObj && workObj.tableOfContents) || [];
                       let globalEp = 0;
                       let chIdx = 0;
                       tocRefs.forEach(ref => {
