@@ -10,6 +10,7 @@ struct ContentView: View {
                 .ignoresSafeArea()
 
             MainWebView(url: AppConfig.webAppURL, bridge: bridge)
+                .ignoresSafeArea()
         }
         .sheet(isPresented: $bridge.showLoginSheet, onDismiss: {
             bridge.handleLoginDismissed()
