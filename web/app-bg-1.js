@@ -1,0 +1,355 @@
+    // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
+    const APP_WEB_VERSION = "v2026.12.26-15";
+    (function renderAppVersion() {
+      const el = document.getElementById("appVersionBadge");
+      if (el) el.textContent = APP_WEB_VERSION;
+    })();
+
+    const BG_CFG_KEY = "kakuyomu_bg_ui_cfg_v1";
+    let bgCfg = { repo: "", branch: "main", token: "", model: "gemini-3.6-flash", quote: "keep" };
+    try { bgCfg = { ...bgCfg, ...JSON.parse(localStorage.getItem(BG_CFG_KEY) || "{}") }; } catch (e) {}
+    let bgPollTimer = null;
+
+    function saveBgCfg() {
+      try { localStorage.setItem(BG_CFG_KEY, JSON.stringify(bgCfg)); } catch (e) {}
+    }
+
+    async function bgGhFetch(apiPath, opts = {}) {
+      if (!bgCfg.repo || !bgCfg.token) throw new Error("먼저 Private 저장소와 GitHub 토큰을 입력해 주세요.");
+      const method = String(opts.method || "GET").toUpperCase();
+      const urlPath = method === "GET"
+        ? `${apiPath}${apiPath.includes("?") ? "&" : "?"}_t=${Date.now()}`
+        : apiPath;
+      const res = await fetch(`https://api.github.com/repos/${bgCfg.repo}${urlPath}`, {
+        ...opts,
+        cache: "no-store",
+        headers: {
+          "Accept": "application/vnd.github+json",
+          "Authorization": `Bearer ${bgCfg.token}`,
+          "X-GitHub-Api-Version": "2022-11-28",
+          ...(opts.headers || {})
+        }
+      });
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const j = await res.json(); if (j.message) msg += `: ${j.message}`; } catch (e) {}
+        throw new Error(msg);
+      }
+      if (res.status === 204) return null;
+      return await res.json();
+    }
+
+    function bgB64ToUtf8(b64) {
+      const bin = atob(String(b64 || "").replace(/\s+/g, ""));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+
+    async function bgCheckConn() {
+      const badge = document.getElementById("bgConnBadge");
+      try {
+        const info = await bgGhFetch("");
+        const txt = info.private ? `연결됨 (${bgCfg.repo})` : `⚠ Public 주의 (${bgCfg.repo})`;
+        const col = info.private ? "var(--accent, #3D6B56)" : "var(--danger, #B34037)";
+        if (badge) { badge.textContent = txt; badge.style.color = col; }
+        const stTxt = document.getElementById("bgConnStatusText");
+        if (stTxt) { stTxt.textContent = txt; stTxt.style.color = col; }
+        if (!info.private && (bgCfg.allowDirectKey || bgCfg.allowDirectCookie)) {
+          toast("경고: Public 저장소에는 API 키·쿠키를 직접 전송하지 마세요! Private으로 변경해 주세요.");
+        }
+        return true;
+      } catch (e) {
+        if (badge) { badge.textContent = "연결 실패"; badge.style.color = "var(--danger, #B34037)"; }
+        const stTxt = document.getElementById("bgConnStatusText");
+        if (stTxt) { stTxt.textContent = "연결 실패 (설정 확인)"; stTxt.style.color = "var(--danger, #B34037)"; }
+        toast(`저장소 연결 실패: ${e.message}`);
+        return false;
+      }
+    }
+
+    let bgProgHideTimer = null;
+    let bgAutoRefreshing = false;
+    function setBgLoadProgress(label, pct, done = false) {
+      if (bgAutoRefreshing) return;
+      const wrap = document.getElementById("bgLoadProgressWrap");
+      const txt = document.getElementById("bgLoadProgressText");
+      const pctEl = document.getElementById("bgLoadProgressPct");
+      const fill = document.getElementById("bgLoadProgressFill");
+      if (!wrap || !txt || !pctEl || !fill) return;
+      clearTimeout(bgProgHideTimer);
+      wrap.style.display = "block";
+      const safePct = Math.max(0, Math.min(100, Math.round(pct)));
+      txt.textContent = label;
+      pctEl.textContent = `${safePct}%`;
+      fill.style.width = `${safePct}%`;
+      if (done) {
+        bgProgHideTimer = setTimeout(() => {
+          wrap.style.display = "none";
+          fill.style.width = "0%";
+        }, 1200);
+      }
+    }
+
+    async function bgLoadRuns() {
+      const box = document.getElementById("bgRunsList");
+      try {
+        const data = await bgGhFetch(`/actions/workflows/translate.yml/runs?per_page=5`);
+        const runs = data?.workflow_runs || [];
+        if (!runs.length) {
+          box.innerHTML = `<span class="hint">아직 실행된 백그라운드 번역이 없습니다.</span>`;
+          return false;
+        }
+        let hasActive = false;
+        box.innerHTML = runs.map(r => {
+          const active = r.status === "queued" || r.status === "in_progress" || r.status === "waiting";
+          if (active) hasActive = true;
+          const label = r.status === "queued" ? "대기 중" : r.status === "in_progress" ? "번역 중..." : (r.conclusion === "success" ? "완료" : (r.conclusion || "실패"));
+          const t = new Date(r.created_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+          return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:12px;">
+            <div><strong>#${r.run_number}</strong> · <span>${label}</span> · <span style="color:var(--text-muted);">${t}</span></div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <a href="${r.html_url}" target="_blank" rel="noopener" style="color:var(--accent, #3D6B56); text-decoration:none; font-weight:600;">로그</a>
+              ${active
+                ? `<button type="button" class="btn-danger" data-bg-cancel="${r.id}" style="font-size:11px; padding:3px 7px;">중단</button>`
+                : `<button type="button" class="btn-danger" data-bg-del-run="${r.id}" style="font-size:11px; padding:3px 7px;">삭제</button>`}
+            </div>
+          </div>`;
+        }).join("");
+        box.querySelectorAll("[data-bg-cancel]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            try {
+              await bgGhFetch(`/actions/runs/${btn.dataset.bgCancel}/cancel`, { method: "POST" });
+              toast("중단을 요청했습니다.");
+              setTimeout(bgRefreshAll, 1500);
+            } catch (e) { toast(`중단 실패: ${e.message}`); }
+          });
+        });
+        box.querySelectorAll("[data-bg-del-run]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            openBgSecWarn(
+              "실행 기록 삭제",
+              "이 GitHub Actions 실행 기록과 로그를 삭제할까요?",
+              async (ok) => {
+                if (!ok) return;
+                try {
+                  await bgGhFetch(`/actions/runs/${btn.dataset.bgDelRun}`, { method: "DELETE" });
+                  const card = btn.closest("div[style*='border-radius']");
+                  if (card) card.remove();
+                  toast("실행 기록을 삭제했습니다.");
+                  setTimeout(() => bgRefreshAll(true), 600);
+                } catch (e) { toast(`삭제 실패: ${e.message}`); }
+              }
+            );
+          });
+        });
+        return hasActive;
+      } catch (e) {
+        box.innerHTML = `<span style="color:var(--danger, #B34037); font-size:12px;">실행 내역 로드 실패: ${e.message}</span>`;
+        return false;
+      }
+    }
+
+    async function bgLoadWorks() {
+      const box = document.getElementById("bgWorksList");
+      try {
+        const dirs = await bgGhFetch(`/contents/translations?ref=${encodeURIComponent(bgCfg.branch)}`);
+        const works = (Array.isArray(dirs) ? dirs : []).filter(d => d.type === "dir");
+        if (!works.length) {
+          box.innerHTML = `<span class="hint">아직 저장된 번역본이 없습니다.</span>`;
+          return;
+        }
+        let doneWorks = 0;
+        setBgLoadProgress(`저장된 번역본 목록 읽는 중... (0/${works.length})`, 30);
+        const rows = await Promise.all(works.map(async w => {
+          let files = [];
+          try { files = await bgGhFetch(`/contents/translations/${encodeURIComponent(w.name)}?ref=${encodeURIComponent(bgCfg.branch)}`); } catch (e) {}
+          const arr = Array.isArray(files) ? files : [];
+          const epFiles = arr.filter(f => /^ep_\d+\.json$/.test(f.name)).sort();
+          let displayTitle = getLockedWorkTitle(/^n[a-z0-9]+$/i.test(w.name) ? `https://ncode.syosetu.com/${w.name}/` : `https://kakuyomu.jp/works/${w.name}`, "") || `작품 #${w.name}`;
+          let statText = "";
+          let metaObj = null;
+          let statusObj = null;
+          if (arr.some(f => f.name === "meta.json")) {
+            try {
+              const metaData = await bgGhFetch(`/contents/translations/${encodeURIComponent(w.name)}/meta.json?ref=${encodeURIComponent(bgCfg.branch)}`);
+              metaObj = JSON.parse(bgB64ToUtf8(metaData.content));
+              if (metaObj.workTitleKo || metaObj.workTitle) displayTitle = metaObj.workTitleKo || metaObj.workTitle;
+              if (metaObj.lastRunStats) {
+                const st = metaObj.lastRunStats;
+                statText = ` · ${st.model || ""} · ${st.apiCalls || 0}콜`;
+              }
+            } catch (e) {}
+          }
+          if (arr.some(f => f.name === "status.json")) {
+            try {
+              const sData = await bgGhFetch(`/contents/translations/${encodeURIComponent(w.name)}/status.json?ref=${encodeURIComponent(bgCfg.branch)}`);
+              statusObj = JSON.parse(bgB64ToUtf8(sData.content));
+            } catch (e) {}
+          }
+          doneWorks += 1;
+          setBgLoadProgress(`저장된 번역본 읽는 중... (${doneWorks}/${works.length})`, 30 + (doneWorks / works.length) * 65);
+          return { id: w.name, displayTitle, statText, metaObj, statusObj, epFiles };
+        }));
+
+        const fmtEta = (sec) => {
+          if (!Number.isFinite(sec) || sec <= 0) return "";
+          if (sec < 60) return `약 ${sec}초 남음`;
+          const m = Math.floor(sec / 60);
+          return m < 60 ? `약 ${m}분 남음` : `약 ${Math.floor(m / 60)}시간 ${m % 60}분 남음`;
+        };
+        const renderStatusHtml = (s) => {
+          if (!s) return "";
+          if (s.phase === "running" && s.totalEps > 0) {
+            const p = Math.max(0, Math.min(100, Math.round(((s.completedEps || 0) / s.totalEps) * 100)));
+            const eta = fmtEta(s.etaSec);
+            return `<div style="width:100%; margin-top:6px;">
+              <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-bottom:3px;">
+                <span>진행 중: ${s.completedEps || 0}/${s.totalEps}화 (${s.label || "번역 중"})</span>
+                <span><strong>${p}%</strong>${eta ? " · " + eta : ""}</span>
+              </div>
+              <div style="width:100%; height:6px; border-radius:999px; background:var(--surface-2, #E6ECE8); overflow:hidden;">
+                <div style="height:100%; width:${p}%; background:var(--accent, #3D6B56); border-radius:999px;"></div>
+              </div>
+              ${(Array.isArray(s.recentLogs) && s.recentLogs.length) ? `<pre style="margin:5px 0 0; padding:6px 8px; max-height:130px; overflow:auto; font-size:10.5px; line-height:1.4; border-radius:6px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border); white-space:pre-wrap; word-break:break-word;">${s.recentLogs.map(x => String(x || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")).join("\n")}</pre>` : ""}
+            </div>`;
+          }
+          if (s.phase === "error" && s.lastError) {
+            const escErr = (x) => String(x || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+            return `<div style="width:100%; margin-top:6px; padding:6px 8px; border-radius:6px; background:rgba(179,64,55,0.08); border:1px solid rgba(179,64,55,0.25); color:var(--danger, #B34037); font-size:11.5px; line-height:1.45;">
+              <strong>실패 원인:</strong> ${escErr(s.lastError)}
+              ${(Array.isArray(s.recentLogs) && s.recentLogs.length) ? `<pre style="margin:5px 0 0; padding:6px 8px; max-height:130px; overflow:auto; font-size:10.5px; line-height:1.4; border-radius:6px; background:var(--bg-surface, #fff); border:1px solid rgba(179,64,55,0.2); color:var(--text, #222); white-space:pre-wrap; word-break:break-word;">${s.recentLogs.map(escErr).join("\n")}</pre>` : ""}
+            </div>`;
+          }
+          if (Array.isArray(s.recentLogs) && s.recentLogs.length) {
+            const esc = (x) => String(x || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+            return `<details open style="width:100%; margin-top:6px;">
+              <summary style="cursor:pointer; font-size:11px; color:var(--text-muted);">최근 실행 로그 (${s.recentLogs.length}줄)</summary>
+              <pre style="margin:4px 0 0; padding:6px 8px; max-height:130px; overflow:auto; font-size:10.5px; line-height:1.4; border-radius:6px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border); white-space:pre-wrap; word-break:break-word;">${s.recentLogs.map(esc).join("\n")}</pre>
+            </details>`;
+          }
+          return "";
+        };
+
+        const liveBox = document.getElementById("bgActiveLiveLog");
+        if (liveBox) {
+          const candidates = rows
+            .filter(w => w.status && (w.status.phase === "running" || w.status.phase === "error" || (Array.isArray(w.status.recentLogs) && w.status.recentLogs.length)))
+            .sort((a, b) => {
+              const pa = a.status.phase === "running" ? 2 : a.status.phase === "error" ? 1 : 0;
+              const pb = b.status.phase === "running" ? 2 : b.status.phase === "error" ? 1 : 0;
+              if (pa !== pb) return pb - pa;
+              return String(b.status.updatedAt || b.status.startedAt || "").localeCompare(String(a.status.updatedAt || a.status.startedAt || ""));
+            });
+          const picked = candidates[0];
+          if (picked && picked.status) {
+            const safeT = String(picked.displayTitle || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+            liveBox.innerHTML = `<div style="padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--bg-surface, #fff); font-size:12px;">
+              <div style="font-weight:600; margin-bottom:2px;">실시간 진행 로그 · ${safeT}</div>
+              ${renderStatusHtml(picked.status)}
+            </div>`;
+            liveBox.style.display = "block";
+          } else {
+            liveBox.style.display = "none";
+            liveBox.innerHTML = "";
+          }
+        }
+
+        box.innerHTML = rows.map(w => `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:12px;">
+            <div style="min-width:0; flex:1;"><strong>${String(w.displayTitle || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}</strong> · <span style="color:var(--accent, #3D6B56); font-weight:600;">완료 ${w.epFiles.length}화</span><span style="color:var(--text-muted);">${String(w.statText || "")}</span></div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn-primary" data-bg-import="${w.id}" style="font-size:12px; padding:4px 9px;">앱으로 불러오기 (PDF 출력)</button>
+              <button type="button" class="btn-danger" data-bg-del-work="${w.id}" style="font-size:12px; padding:4px 8px;">삭제</button>
+            </div>
+            ${renderStatusHtml(w.statusObj)}
+          </div>
+        `).join("");
+
+        box.querySelectorAll("[data-bg-import]").forEach(btn => {
+          const hit = rows.find(r => r.id === btn.dataset.bgImport);
+          btn.addEventListener("click", () => bgImportWorkIntoApp(hit, btn));
+        });
+        box.querySelectorAll("[data-bg-del-work]").forEach(btn => {
+          const hit = rows.find(r => r.id === btn.dataset.bgDelWork);
+          btn.addEventListener("click", () => {
+            openBgSecWarn(
+              "저장된 번역본 삭제",
+              `'${hit.displayTitle}'의 번역 파일(GitHub Private 저장소 translations/${hit.id}/)을 모두 삭제할까요? 삭제 후 되돌릴 수 없습니다.`,
+              async (ok) => {
+                if (!ok) return;
+                btn.disabled = true;
+                btn.textContent = "삭제 중...";
+                try {
+                  setBgLoadProgress(`'${hit.displayTitle}' 삭제 중...`, 30);
+                  const prefix = `translations/${hit.id}/`;
+                  let fastDeleted = false;
+                  try {
+                    const refData = await bgGhFetch(`/git/ref/heads/${encodeURIComponent(bgCfg.branch)}`);
+                    const headSha = refData?.object?.sha;
+                    const commitData = await bgGhFetch(`/git/commits/${headSha}`);
+                    const baseTreeSha = commitData?.tree?.sha;
+                    const treeData = await bgGhFetch(`/git/trees/${baseTreeSha}?recursive=1`);
+                    const removeItems = (treeData?.tree || [])
+                      .filter(t => t.type === "blob" && t.path.startsWith(prefix))
+                      .map(t => ({ path: t.path, mode: "100644", type: "blob", sha: null }));
+                    if (removeItems.length) {
+                      const newTree = await bgGhFetch(`/git/trees`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ base_tree: baseTreeSha, tree: removeItems })
+                      });
+                      const newCommit = await bgGhFetch(`/git/commits`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          message: `Delete translations/${hit.id}/`,
+                          tree: newTree.sha,
+                          parents: [headSha]
+                        })
+                      });
+                      await bgGhFetch(`/git/refs/heads/${encodeURIComponent(bgCfg.branch)}`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ sha: newCommit.sha, force: false })
+                      });
+                    }
+                    fastDeleted = true;
+                  } catch (treeErr) {
+                    console.warn("Git Tree 일괄 삭제 폴백:", treeErr);
+                  }
+                  if (!fastDeleted) {
+                    const files = await bgGhFetch(`/contents/translations/${encodeURIComponent(hit.id)}?ref=${encodeURIComponent(bgCfg.branch)}`);
+                    const delList = Array.isArray(files) ? files : [];
+                    for (let i = 0; i < delList.length; i++) {
+                      const f = delList[i];
+                      setBgLoadProgress(`'${hit.displayTitle}' 삭제 중... (${i + 1}/${delList.length})`, ((i + 1) / Math.max(1, delList.length)) * 100);
+                      await bgGhFetch(`/contents/${f.path}`, {
+                        method: "DELETE",
+                        body: JSON.stringify({ message: `Delete ${f.path}`, sha: f.sha, branch: bgCfg.branch })
+                      });
+                    }
+                  }
+                  const card = btn.closest("div[style*='border-radius']");
+                  if (card) card.remove();
+                  setBgLoadProgress(`'${hit.displayTitle}' 삭제 완료`, 100, true);
+                  toast(`'${hit.displayTitle}' 저장본을 삭제했습니다.`);
+                  setTimeout(() => bgRefreshAll(true), 400);
+                } catch (e) {
+                  toast(`삭제 실패: ${e.message}`);
+                  btn.disabled = false;
+                  btn.textContent = "삭제";
+                }
+              }
+            );
+          });
+        });
+      } catch (e) {
+        if (String(e.message).includes("404")) {
+          box.innerHTML = `<span class="hint">아직 translations/ 폴더가 없습니다. 첫 번역을 실행하면 자동 생성됩니다.</span>`;
+        } else {
+          box.innerHTML = `<span style="color:var(--danger, #B34037); font-size:12px;">저장본 로드 실패: ${e.message}</span>`;
+        }
+      }
+    }
+
