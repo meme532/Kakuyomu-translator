@@ -740,6 +740,7 @@
           <div style="margin-bottom:10px;">
             <strong style="display:block; font-size:13px; margin-bottom:6px;">실행 현황</strong>
             <div id="bgRunsList" class="hint" style="margin:0;">설정에서 Private 저장소를 연결하면 표시됩니다.</div>
+            <div id="bgActiveLiveLog" style="display:none; margin-top:6px;"></div>
           </div>
           <div>
             <strong style="display:block; font-size:13px; margin-bottom:6px;">저장된 번역본 (앱으로 불러와 PDF 출력)</strong>
@@ -3658,7 +3659,19 @@
         info.querySelector(".history-sub").textContent = `${statusLabel} · ${item.workTitleKo || item.workTitle || "카쿠요무"}${shortId} · ${item.savedAt || ""}`;
         info.addEventListener("click", () => {
           renderEpisode(item);
-          if (item.url) document.getElementById("urlInput").value = item.url;
+          if (item.url) {
+            document.getElementById("urlInput").value = item.url;
+            const bgUrlEl = document.getElementById("bgWorkUrlInput");
+            if (bgUrlEl) {
+              const norm = extractWorkMainUrl(item.url) || item.url;
+              if (bgUrlEl.value.trim() !== norm) {
+                bgUrlEl.value = norm;
+                window.__bgPrefetchedToc = null;
+                const badge = document.getElementById("bgTocInfoBadge");
+                if (badge) { badge.style.display = "none"; badge.textContent = ""; }
+              }
+            }
+          }
           document.getElementById("historyModal").classList.remove("open");
         });
         const del = document.createElement("button");
@@ -5392,7 +5405,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
 
   
     // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
-    const APP_WEB_VERSION = "v2026.12.26-9";
+    const APP_WEB_VERSION = "v2026.12.26-11";
     (function renderAppVersion() {
       const el = document.getElementById("appVersionBadge");
       if (el) el.textContent = APP_WEB_VERSION;
@@ -5608,8 +5621,10 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
             </div>`;
           }
           if (s.phase === "error" && s.lastError) {
+            const escErr = (x) => String(x || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
             return `<div style="width:100%; margin-top:6px; padding:6px 8px; border-radius:6px; background:rgba(179,64,55,0.08); border:1px solid rgba(179,64,55,0.25); color:var(--danger, #B34037); font-size:11.5px; line-height:1.45;">
-              <strong>실패 원인:</strong> ${String(s.lastError).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+              <strong>실패 원인:</strong> ${escErr(s.lastError)}
+              ${(Array.isArray(s.recentLogs) && s.recentLogs.length) ? `<pre style="margin:5px 0 0; padding:6px 8px; max-height:130px; overflow:auto; font-size:10.5px; line-height:1.4; border-radius:6px; background:var(--bg-surface, #fff); border:1px solid rgba(179,64,55,0.2); color:var(--text, #222); white-space:pre-wrap; word-break:break-word;">${s.recentLogs.map(escErr).join("\n")}</pre>` : ""}
             </div>`;
           }
           if (Array.isArray(s.recentLogs) && s.recentLogs.length) {
@@ -5621,6 +5636,30 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
           }
           return "";
         };
+
+        const liveBox = document.getElementById("bgActiveLiveLog");
+        if (liveBox) {
+          const candidates = rows
+            .filter(w => w.status && (w.status.phase === "running" || w.status.phase === "error" || (Array.isArray(w.status.recentLogs) && w.status.recentLogs.length)))
+            .sort((a, b) => {
+              const pa = a.status.phase === "running" ? 2 : a.status.phase === "error" ? 1 : 0;
+              const pb = b.status.phase === "running" ? 2 : b.status.phase === "error" ? 1 : 0;
+              if (pa !== pb) return pb - pa;
+              return String(b.status.updatedAt || b.status.startedAt || "").localeCompare(String(a.status.updatedAt || a.status.startedAt || ""));
+            });
+          const picked = candidates[0];
+          if (picked && picked.status) {
+            const safeT = String(picked.displayTitle || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+            liveBox.innerHTML = `<div style="padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--bg-surface, #fff); font-size:12px;">
+              <div style="font-weight:600; margin-bottom:2px;">실시간 진행 로그 · ${safeT}</div>
+              ${renderStatusHtml(picked.status)}
+            </div>`;
+            liveBox.style.display = "block";
+          } else {
+            liveBox.style.display = "none";
+            liveBox.innerHTML = "";
+          }
+        }
 
         box.innerHTML = rows.map(w => `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:12px;">
