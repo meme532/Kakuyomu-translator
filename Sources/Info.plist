@@ -5,7 +5,7 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>ko</string>
   <key>CFBundleDisplayName</key>
-  <string>카쿠요무 번역기</string>
+  <string>웹소설 번역기</string>
   <key>CFBundleExecutable</key>
   <string>$(EXECUTABLE_NAME)</string>
   <key>CFBundleIdentifier</key>
@@ -26,6 +26,8 @@
   <false/>
   <key>UIRequiresFullScreen</key>
   <false/>
+  <key>CADisableMinimumFrameDurationOnPhone</key>
+  <true/>
   <key>UILaunchScreen</key>
   <dict/>
   <key>NSAppTransportSecurity</key>

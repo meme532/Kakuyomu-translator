@@ -724,6 +724,45 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
             if self.mode == "toc" {
                 js = """
                 (() => {
+                  // 노벨업+ (novelup.plus) 목차 파싱
+                  if (location.hostname.includes('novelup.plus')) {
+                    const workTitle = (document.querySelector('h1.novel_title, h1, .story_title')?.textContent || document.title || '').trim();
+                    const seen = new Set();
+                    const episodes = [];
+                    document.querySelectorAll('a[href*="/story/"]').forEach(a => {
+                      const href = a.href || '';
+                      if (!/\\/story\\/\\d+\\/\\d+/i.test(href) || seen.has(href)) return;
+                      seen.add(href);
+                      const title = (a.textContent || '').replace(/\\s+/g, ' ').trim();
+                      if (!title) return;
+                      episodes.push({ url: href, title, chapterTitle: '', episodeIndex: episodes.length + 1 });
+                    });
+                    return { workTitle, episodes, totalCount: episodes.length, source: 'novelup' };
+                  }
+                  // 알파폴리스 (alphapolis.co.jp) 목차 파싱
+                  if (location.hostname.includes('alphapolis.co.jp')) {
+                    const workTitle = (document.querySelector('h1.title, h2.title, h1')?.textContent || document.title || '').trim();
+                    const seen = new Set();
+                    const episodes = [];
+                    let curChap = '';
+                    const container = document.querySelector('.episodes, .content-main, body');
+                    if (container) {
+                      container.querySelectorAll('.chapter-title, a[href*="/episode/"]').forEach(el => {
+                        if (el.classList && el.classList.contains('chapter-title')) {
+                          curChap = (el.textContent || '').replace(/\\s+/g, ' ').trim();
+                          return;
+                        }
+                        const href = el.href || '';
+                        if (!/\\/episode\\/\\d+/i.test(href) || seen.has(href)) return;
+                        seen.add(href);
+                        const titleEl = el.querySelector('.title') || el;
+                        const title = (titleEl.textContent || '').replace(/\\s+/g, ' ').trim();
+                        if (!title) return;
+                        episodes.push({ url: href, title, chapterTitle: curChap, episodeIndex: episodes.length + 1 });
+                      });
+                    }
+                    return { workTitle, episodes, totalCount: episodes.length, source: 'alphapolis' };
+                  }
                   // 소설가가 되자(나로우: ncode/novel18.syosetu.com) 목차 파싱
                   if (location.hostname.includes('syosetu.com')) {
                     const ncodeM = location.pathname.match(/^\\/([a-z0-9]+)/i);
@@ -848,6 +887,50 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
             } else {
                 js = """
             (() => {
+              // 노벨업+ (novelup.plus) 본문 파싱
+              if (location.hostname.includes('novelup.plus')) {
+                const title = (document.querySelector('.episode_title, h1.novel_title, h1')?.textContent || document.title || '').trim();
+                const workTitle = (document.querySelector('.novel_title a, .story_title a, header a[href*="/story/"]')?.textContent || '').trim();
+                const bodyEl = document.querySelector('#episode_body, .episode_body, .novel_body, article');
+                const paras = [];
+                if (bodyEl) {
+                  bodyEl.innerHTML.split(/<br\\s*\\/?>|\\n/i).forEach(chunk => {
+                    const tmp = document.createElement('div');
+                    tmp.innerHTML = chunk;
+                    const t = (tmp.textContent || '').replace(/\\u00a0/g, ' ').trim();
+                    if (t) paras.push(t);
+                  });
+                }
+                const nextA = document.querySelector('a[rel="next"], .next_episode a, a.next');
+                const prevA = document.querySelector('a[rel="prev"], .prev_episode a, a.prev');
+                return { title, workTitle, paragraphs: paras, nextUrl: nextA ? nextA.href : '', prevUrl: prevA ? prevA.href : '', url: location.href };
+              }
+              // 알파폴리스 (alphapolis.co.jp) 본문 파싱
+              if (location.hostname.includes('alphapolis.co.jp')) {
+                const title = (document.querySelector('h2.episode-title, h1.title, h1')?.textContent || document.title || '').trim();
+                const workTitle = (document.querySelector('.novel-title a, .content-header a, h1.title')?.textContent || '').trim();
+                const bodyEl = document.querySelector('#novelBody, .novel-body, .text-body, article');
+                const paras = [];
+                if (bodyEl) {
+                  const pNodes = bodyEl.querySelectorAll('p');
+                  if (pNodes.length) {
+                    pNodes.forEach(p => {
+                      const t = (p.textContent || '').replace(/\\u00a0/g, ' ').trim();
+                      if (t) paras.push(t);
+                    });
+                  } else {
+                    bodyEl.innerHTML.split(/<br\\s*\\/?>|\\n/i).forEach(chunk => {
+                      const tmp = document.createElement('div');
+                      tmp.innerHTML = chunk;
+                      const t = (tmp.textContent || '').replace(/\\u00a0/g, ' ').trim();
+                      if (t) paras.push(t);
+                    });
+                  }
+                }
+                const nextA = document.querySelector('a.next-episode, a[rel="next"]');
+                const prevA = document.querySelector('a.prev-episode, a[rel="prev"]');
+                return { title, workTitle, paragraphs: paras, nextUrl: nextA ? nextA.href : '', prevUrl: prevA ? prevA.href : '', url: location.href };
+              }
               // 소설가가 되자(나로우: ncode/novel18.syosetu.com) 본문 파싱
               if (location.hostname.includes('syosetu.com')) {
                 const titleEl = document.querySelector('.p-novel__title--rensai, .p-novel__title, .novel_subtitle, h1');

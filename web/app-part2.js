@@ -446,7 +446,7 @@
 
       if (!isNative) {
         setStatus("앱(.ipa) 환경 필요");
-        return toast("카쿠요무 URL 직접 불러오기는 iPad 앱(.ipa)에서 동작합니다.");
+        return toast("웹소설 URL 직접 불러오기는 iOS 앱(.ipa)에서 동작합니다.");
       }
 
       if (isWorkMainUrl(url)) {
@@ -568,6 +568,10 @@
       if (km) return km[1];
       const nm = s.match(/^(https?:\/\/(?:ncode|novel18)\.syosetu\.com\/[a-z0-9]+)\/?/i);
       if (nm) return `${nm[1].toLowerCase()}/`;
+      const num = s.match(/^(https?:\/\/novelup\.plus\/story\/\d+)/i);
+      if (num) return num[1];
+      const am = s.match(/^(https?:\/\/(?:www\.)?alphapolis\.co\.jp\/novel\/\d+\/\d+)/i);
+      if (am) return am[1];
       return "";
     }
 
@@ -576,7 +580,7 @@
       if (!raw) return toast("소설 페이지나 회차 주소를 먼저 입력해 주세요.");
       if (!isNative) return toast("전체 번역은 iPad 앱(.ipa)에서 동작합니다.");
       const workMain = extractWorkMainUrl(raw);
-      if (!workMain) return toast("올바른 카쿠요무(/works/숫자) 또는 나로우(ncode.syosetu.com/...) 주소가 아닙니다.");
+      if (!workMain) return toast("지원하는 웹소설 주소(카쿠요무 · 나로우 · 노벨업+ · 알파폴리스)가 아닙니다.");
       try {
         await loadWorkToc(workMain);
       } catch (err) {

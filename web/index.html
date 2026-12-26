@@ -5,18 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>카쿠요무 번역기</title>
+  <title>웹소설 번역기</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Serif+KR:wght@400;600&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=v2026.12.26-12" />
+  <link rel="stylesheet" href="./styles.css?v=v2026.12.26-13" />
 </head>
 <body>
   <div class="app-shell">
     <!-- 상단 바 -->
     <header class="topbar">
       <div class="brand" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <span>카쿠요무 번역기</span>
+        <span>웹소설 번역기</span>
         <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2026.12.26-4</span>
         <span id="envBadge" class="badge">웹 모드</span>
         <div id="envModeToggle" style="display:inline-flex; align-items:center; background:var(--surface-2, #EEF2EF); border:1px solid var(--border); border-radius:999px; padding:2px; gap:2px;">
@@ -37,18 +37,18 @@
     <main class="main-scroll" id="mainScroll">
       <section class="input-card">
         <div class="mode-tabs" id="localModeTabs" role="tablist">
-          <button type="button" class="mode-tab active" data-mode="url">카쿠요무 URL</button>
+          <button type="button" class="mode-tab active" data-mode="url">웹소설 URL</button>
           <button type="button" class="mode-tab" data-mode="text">텍스트 직접 입력</button>
         </div>
 
         <div id="urlPanel">
           <div class="input-row" style="flex-wrap:wrap;">
-            <input id="urlInput" type="url" placeholder="카쿠요무 또는 나로우(ncode.syosetu.com/...) 주소" autocomplete="off" style="flex:1; min-width:200px;" />
+            <input id="urlInput" type="url" placeholder="카쿠요무 · 나로우 · 노벨업+ · 알파폴리스 URL" autocomplete="off" style="flex:1; min-width:200px;" />
             <button id="translateUrlBtn" type="button" class="btn-primary">번역</button>
             <button id="translateAllBtn" type="button">전체 번역</button>
           </div>
           <div class="hint" id="urlHint">
-            에피소드 주소(1화) 또는 <strong>소설 메인 주소(/works/...)</strong>를 넣으면 1화~마지막 화 일괄 번역도 가능합니다.
+            지원: <strong>카쿠요무 · 나로우 · 노벨업+ · 알파폴리스</strong> (1화 또는 작품 메인 주소 모두 가능)
           </div>
         </div>
 
@@ -66,7 +66,7 @@
           </div>
           <div style="border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:10px; background:var(--surface-2, #F4F7F5);">
             <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
-              <input id="bgWorkUrlInput" type="url" placeholder="카쿠요무 또는 나로우(ncode.syosetu.com/...) 주소" style="flex:1; min-width:0; box-sizing:border-box; font-size:13px;" />
+              <input id="bgWorkUrlInput" type="url" placeholder="카쿠요무 · 나로우 · 노벨업+ · 알파폴리스 URL" style="flex:1; min-width:0; box-sizing:border-box; font-size:13px;" />
               <button type="button" id="bgCheckTocBtn" style="font-size:12px; padding:6px 10px; white-space:nowrap; flex-shrink:0;">목차 확인</button>
             </div>
             <div id="bgTocInfoBadge" style="display:none; font-size:11.5px; color:var(--accent, #3D6B56); font-weight:600; margin-bottom:8px;"></div>
@@ -817,9 +817,9 @@
 
   <div class="toast" id="toast"></div>
 
-    <script src="./app-part1.js?v=v2026.12.26-12"></script>
-  <script src="./app-part2.js?v=v2026.12.26-12"></script>
-  <script src="./app-part3.js?v=v2026.12.26-12"></script>
-  <script src="./app-bg.js?v=v2026.12.26-12"></script>
+    <script src="./app-part1.js?v=v2026.12.26-13"></script>
+  <script src="./app-part2.js?v=v2026.12.26-13"></script>
+  <script src="./app-part3.js?v=v2026.12.26-13"></script>
+  <script src="./app-bg.js?v=v2026.12.26-13"></script>
 </body>
 </html>

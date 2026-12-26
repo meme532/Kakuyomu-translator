@@ -1028,11 +1028,17 @@
 
     function isNovelWorkUrl(url) {
       const u = String(url || "").trim();
-      return u.includes("kakuyomu.jp/works/") || /(?:ncode|novel18)\.syosetu\.com\/[a-z0-9]+/i.test(u);
+      return /kakuyomu\.jp\/works\/\d+/i.test(u)
+        || /(?:ncode|novel18)\.syosetu\.com\/[a-z0-9]+/i.test(u)
+        || /novelup\.plus\/story\/\d+/i.test(u)
+        || /alphapolis\.co\.jp\/novel\/\d+\/\d+/i.test(u);
     }
     function isWorkMainUrl(url) {
-      return /^https?:\/\/kakuyomu\.jp\/works\/\d+\/?(?:\?.*)?$/i.test(url)
-        || /^https?:\/\/(?:ncode|novel18)\.syosetu\.com\/[a-z0-9]+\/?(?:\?.*)?$/i.test(url);
+      const u = String(url || "").trim();
+      return /^https?:\/\/kakuyomu\.jp\/works\/\d+\/?(?:\?.*)?$/i.test(u)
+        || /^https?:\/\/(?:ncode|novel18)\.syosetu\.com\/[a-z0-9]+\/?(?:\?.*)?$/i.test(u)
+        || /^https?:\/\/novelup\.plus\/story\/\d+\/?(?:\?.*)?$/i.test(u)
+        || /^https?:\/\/(?:www\.)?alphapolis\.co\.jp\/novel\/\d+\/\d+\/?(?:\?.*)?$/i.test(u);
     }
 
     async function translateSingleEpisodeObj(url, metaOverride = {}, forceRetranslate = false, allowPartialResume = false) {

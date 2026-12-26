@@ -1,5 +1,5 @@
     // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
-    const APP_WEB_VERSION = "v2026.12.26-12";
+    const APP_WEB_VERSION = "v2026.12.26-13";
     (function renderAppVersion() {
       const el = document.getElementById("appVersionBadge");
       if (el) el.textContent = APP_WEB_VERSION;
@@ -879,7 +879,7 @@
     document.getElementById("bgStartBtn")?.addEventListener("click", async () => {
       const rawWorkUrl = document.getElementById("bgWorkUrlInput").value.trim();
       const workUrl = extractWorkMainUrl(rawWorkUrl) || rawWorkUrl;
-      if (!isNovelWorkUrl(workUrl)) return toast("올바른 카쿠요무 또는 나로우(ncode.syosetu.com) URL을 입력해 주세요.");
+      if (!isNovelWorkUrl(workUrl)) return toast("지원하는 웹소설 URL(카쿠요무 · 나로우 · 노벨업+ · 알파폴리스)을 입력해 주세요.");
       const tCfg = getBgTransCfg();
       const provider = tCfg.provider || "gemini";
       const activeModel = provider === "openai" ? tCfg.openaiModel : provider === "anthropic" ? tCfg.anthropicModel : tCfg.geminiModel;
