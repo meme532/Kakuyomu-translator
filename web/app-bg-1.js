@@ -1,5 +1,5 @@
     // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
-    const APP_WEB_VERSION = "v2026.12.26-15";
+    const APP_WEB_VERSION = "v2026.12.27-1";
     (function renderAppVersion() {
       const el = document.getElementById("appVersionBadge");
       if (el) el.textContent = APP_WEB_VERSION;
@@ -101,21 +101,41 @@
           return false;
         }
         let hasActive = false;
+        window.__bgLatestFailedRunId = null;
         box.innerHTML = runs.map(r => {
           const active = r.status === "queued" || r.status === "in_progress" || r.status === "waiting";
+          const failed = !active && r.conclusion !== "success";
           if (active) hasActive = true;
-          const label = r.status === "queued" ? "대기 중" : r.status === "in_progress" ? "번역 중..." : (r.conclusion === "success" ? "완료" : (r.conclusion || "실패"));
+          if (failed && !window.__bgLatestFailedRunId) window.__bgLatestFailedRunId = r.id;
+          const label = r.status === "queued" ? "대기 중" : r.status === "in_progress" ? "번역 중..." : (r.conclusion === "success" ? "완료" : (r.conclusion === "cancelled" ? "중단됨" : (r.conclusion || "실패")));
           const t = new Date(r.created_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
           return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:12px;">
             <div><strong>#${r.run_number}</strong> · <span>${label}</span> · <span style="color:var(--text-muted);">${t}</span></div>
             <div style="display:flex; gap:6px; align-items:center;">
               <a href="${r.html_url}" target="_blank" rel="noopener" style="color:var(--accent, #3D6B56); text-decoration:none; font-weight:600;">로그</a>
+              ${failed ? `<button type="button" class="btn-primary" data-bg-rerun="${r.id}" style="font-size:11px; padding:3px 7px;">재시도</button>` : ""}
               ${active
                 ? `<button type="button" class="btn-danger" data-bg-cancel="${r.id}" style="font-size:11px; padding:3px 7px;">중단</button>`
                 : `<button type="button" class="btn-danger" data-bg-del-run="${r.id}" style="font-size:11px; padding:3px 7px;">삭제</button>`}
             </div>
           </div>`;
         }).join("");
+        window.__bgRerunWorkflow = async (runId, btn) => {
+          if (!runId) return toast("재시도할 실행 기록을 찾지 못했습니다.");
+          if (btn) { btn.disabled = true; btn.textContent = "요청 중..."; }
+          try {
+            await bgGhFetch(`/actions/runs/${runId}/rerun`, { method: "POST" });
+            toast("재시도를 요청했습니다! 완료된 회차는 건너뛰고 이어서 진행합니다.");
+            setBgLoadProgress("재시도 작업 시작 대기 중...", 10);
+            setTimeout(() => bgRefreshAll(false), 2000);
+          } catch (e) {
+            toast(`재시도 실패: ${e.message}`);
+            if (btn) { btn.disabled = false; btn.textContent = "재시도"; }
+          }
+        };
+        box.querySelectorAll("[data-bg-rerun]").forEach(btn => {
+          btn.addEventListener("click", () => window.__bgRerunWorkflow(btn.dataset.bgRerun, btn));
+        });
         box.querySelectorAll("[data-bg-cancel]").forEach(btn => {
           btn.addEventListener("click", async () => {
             try {
@@ -217,7 +237,10 @@
           if (s.phase === "error" && s.lastError) {
             const escErr = (x) => String(x || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
             return `<div style="width:100%; margin-top:6px; padding:6px 8px; border-radius:6px; background:rgba(179,64,55,0.08); border:1px solid rgba(179,64,55,0.25); color:var(--danger, #B34037); font-size:11.5px; line-height:1.45;">
-              <strong>실패 원인:</strong> ${escErr(s.lastError)}
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span><strong>실패 원인:</strong> ${escErr(s.lastError)}</span>
+                ${window.__bgLatestFailedRunId ? `<button type="button" class="btn-primary" data-bg-rerun-live="${window.__bgLatestFailedRunId}" style="font-size:11px; padding:3px 8px;">실패한 작업 재시도</button>` : ""}
+              </div>
               ${(Array.isArray(s.recentLogs) && s.recentLogs.length) ? `<pre style="margin:5px 0 0; padding:6px 8px; max-height:130px; overflow:auto; font-size:10.5px; line-height:1.4; border-radius:6px; background:var(--bg-surface, #fff); border:1px solid rgba(179,64,55,0.2); color:var(--text, #222); white-space:pre-wrap; word-break:break-word;">${s.recentLogs.map(escErr).join("\n")}</pre>` : ""}
             </div>`;
           }
@@ -266,6 +289,9 @@
           </div>
         `).join("");
 
+        document.querySelectorAll("[data-bg-rerun-live]").forEach(btn => {
+          btn.addEventListener("click", () => window.__bgRerunWorkflow?.(btn.dataset.bgRerunLive, btn));
+        });
         box.querySelectorAll("[data-bg-import]").forEach(btn => {
           const hit = rows.find(r => r.id === btn.dataset.bgImport);
           btn.addEventListener("click", () => bgImportWorkIntoApp(hit, btn));
