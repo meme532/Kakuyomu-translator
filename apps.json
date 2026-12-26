@@ -1,5 +1,5 @@
 {
-  "name": "KakuyomuReader Repo",
+  "name": "웹소설 번역기 Repo",
   "subtitle": "카쿠요무 & 나로우 AI 번역기",
   "description": "GitHub Actions 자동 빌드 Feather/AltStore 저장소",
   "identifier": "com.user.kakuyomureader.repo",
@@ -12,7 +12,7 @@
   ],
   "apps": [
     {
-      "name": "KakuyomuReader",
+      "name": "웹소설 번역기",
       "bundleIdentifier": "com.user.kakuyomureader",
       "developerName": "meme532",
       "subtitle": "카쿠요무 & 나로우 AI 번역기",
@@ -28,13 +28,13 @@
       },
       "versions": [
         {
-          "version": "1.0.57",
-          "buildVersion": "57",
-          "date": "2026-12-26T10:36:12Z",
-          "downloadURL": "https://github.com/meme532/Kakuyomu-translator/releases/download/v1.0.57/KakuyomuReader.ipa",
-          "size": 2329517,
+          "version": "1.0.59",
+          "buildVersion": "59",
+          "date": "2026-12-26T10:42:19Z",
+          "downloadURL": "https://github.com/meme532/Kakuyomu-translator/releases/download/v1.0.59/KakuyomuReader.ipa",
+          "size": 2329966,
           "minOSVersion": "16.0",
-          "localizedDescription": "자동 빌드 v1.0.57"
+          "localizedDescription": "자동 빌드 v1.0.59"
         }
       ]
     }
