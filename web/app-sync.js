@@ -1,13 +1,13 @@
 // Cross-device sync (iPhone <-> iPad) via Private GitHub repo (sync/device-sync.json)
-// Never uploads API keys, GitHub tokens, or cookies. Requires a verified Private repo.
+// Never uploads GitHub tokens or cookies. API keys sync optionally ONLY on a verified Private repo.
 (function initCrossDeviceSync() {
   const SYNC_PATH = "sync/device-sync.json";
   const SYNC_META_KEY = "kakuyomu_sync_meta_v1";
   const SECRET_CFG_FIELDS = ["geminiKeys", "openaiKey", "anthropicKey"];
   const SECRET_BG_FIELDS = ["token", "apiKeys", "cookie"];
-  const MAX_CACHE_ITEMS_SYNC = 120;
+  const MAX_CACHE_ITEMS_SYNC = 200;
 
-  let syncMeta = { lastPushAt: "", lastPullAt: "", autoSync: false };
+  let syncMeta = { lastPushAt: "", lastPullAt: "", autoSync: true, includeApiKeys: true };
   try { syncMeta = { ...syncMeta, ...(JSON.parse(localStorage.getItem(SYNC_META_KEY) || "{}") || {}) }; } catch (e) {}
 
   function saveSyncMeta() {
@@ -105,7 +105,7 @@
     return {
       schemaVersion: 1,
       updatedAt: new Date().toISOString(),
-      cfg: stripSecrets(rawCfg, SECRET_CFG_FIELDS),
+      cfg: syncMeta.includeApiKeys ? rawCfg : stripSecrets(rawCfg, SECRET_CFG_FIELDS),
       bgCfg: stripSecrets(rawBgCfg, SECRET_BG_FIELDS),
       idleTimeoutSec,
       lastDispatch: rawDispatch ? stripSecrets(rawDispatch, SECRET_BG_FIELDS) : null,
@@ -160,18 +160,26 @@
   function applyPayload(remote) {
     if (!remote || typeof remote !== "object") throw new Error("동기화 데이터 형식이 올바르지 않습니다.");
 
-    // 1. Reader & translation settings (preserve local API keys)
+    // 1. Reader & translation settings
     if (remote.cfg && typeof remote.cfg === "object") {
       const localCfg = safeReadJson("kakuyomu_reader_cfg_v1", {});
       const keptSecrets = {};
       for (const k of SECRET_CFG_FIELDS) {
         if (localCfg[k] !== undefined) keptSecrets[k] = localCfg[k];
       }
-      const mergedCfg = { ...localCfg, ...stripSecrets(remote.cfg, SECRET_CFG_FIELDS), ...keptSecrets };
+      const incomingCfg = syncMeta.includeApiKeys ? remote.cfg : stripSecrets(remote.cfg, SECRET_CFG_FIELDS);
+      const mergedCfg = { ...localCfg, ...incomingCfg };
+      if (!syncMeta.includeApiKeys) {
+        Object.assign(mergedCfg, keptSecrets);
+      } else {
+        for (const k of SECRET_CFG_FIELDS) {
+          if (!String(mergedCfg[k] || "").trim() && keptSecrets[k]) mergedCfg[k] = keptSecrets[k];
+        }
+      }
       localStorage.setItem("kakuyomu_reader_cfg_v1", JSON.stringify(mergedCfg));
     }
 
-    // 2. Background UI settings (preserve local GitHub token/repo/branch if set)
+    // 2. Background UI settings (always preserve local GitHub token/repo/branch if set)
     if (remote.bgCfg && typeof remote.bgCfg === "object") {
       const localBg = safeReadJson("kakuyomu_bg_ui_cfg_v1", {});
       const safeRemoteBg = stripSecrets(remote.bgCfg, SECRET_BG_FIELDS);
@@ -219,7 +227,7 @@
       localStorage.setItem("kakuyomu_reader_cache_v1", JSON.stringify(mergedCache));
     }
 
-    // 8. Favorite works (merge)
+    // 8. Favorite works & seen updates (merge)
     if (Array.isArray(remote.favorites)) {
       const localFavs = safeReadJson("kakuyomu_favorites_v1", []);
       const mergedFavs = mergeFavorites(localFavs, remote.favorites);
@@ -278,7 +286,7 @@
       saveSyncMeta();
       const kb = (jsonStr.length / 1024).toFixed(1);
       setStatus(`업로드 완료 (${formatTime(syncMeta.lastPushAt)} · ${kb}KB)`);
-      if (!silent) notify("설정·작품 동기화 업로드 완료 (API 키·토큰 제외)");
+      if (!silent) notify(syncMeta.includeApiKeys ? "설정·캐시·API 키 동기화 완료 (GitHub 토큰 제외)" : "설정·작품 동기화 업로드 완료 (API 키·토큰 제외)");
     } catch (e) {
       setStatus(`업로드 실패: ${e.message}`, true);
       if (!silent) notify(`동기화 업로드 실패: ${e.message}`);
@@ -297,7 +305,8 @@
         return;
       }
       const remote = JSON.parse(b64ToUtf8(existing.content));
-      applyPayload(remote);
+      isApplyingPull = true;
+      try { applyPayload(remote); } finally { isApplyingPull = false; }
       syncMeta.lastPullAt = new Date().toISOString();
       saveSyncMeta();
       setStatus(`가져오기 완료 (${formatTime(remote.updatedAt)} 기준)`);
@@ -319,15 +328,21 @@
     panel.id = "deviceSyncPanel";
     panel.style.cssText = "margin-top:10px; padding:11px 12px; border-radius:12px; border:1px solid var(--border, #d8ddd9); background:var(--surface-2, #F4F7F5); font-size:12px;";
     panel.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
         <strong style="font-size:13px; color:var(--text-main);">기기 동기화 (iPhone ↔ iPad)</strong>
-        <label style="display:flex; align-items:center; gap:4px; font-size:11.5px; color:var(--text-muted); cursor:pointer;">
-          <input type="checkbox" id="syncAutoChk" ${syncMeta.autoSync ? "checked" : ""} style="width:auto;" />
-          시작 시 자동 가져오기
-        </label>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <label style="display:flex; align-items:center; gap:4px; font-size:11.5px; color:var(--text-muted); cursor:pointer;">
+            <input type="checkbox" id="syncAutoChk" ${syncMeta.autoSync ? "checked" : ""} style="width:auto;" />
+            자동 동기화
+          </label>
+          <label style="display:flex; align-items:center; gap:4px; font-size:11.5px; color:var(--text-muted); cursor:pointer;">
+            <input type="checkbox" id="syncApiKeysChk" ${syncMeta.includeApiKeys ? "checked" : ""} style="width:auto;" />
+            API 키 포함
+          </label>
+        </div>
       </div>
       <div style="font-size:11.5px; color:var(--text-muted); line-height:1.45; margin-bottom:8px;">
-        Private 저장소(<code>${SYNC_PATH}</code>)에 번역 설정 · 세부 설정(뷰어/PDF/쿼터) · 작품 목록/캐시 · 즐겨찾기를 동기화합니다. <strong>API 키·GitHub 토큰·쿠키는 기기에만 남고 업로드되지 않습니다.</strong>
+        Private 저장소(<code>${SYNC_PATH}</code>)에 번역·세부·뷰어·PDF·쿼터 설정 · 전체 캐시(최대 200건) · 즐겨찾기 · (선택) API 키를 자동 동기화합니다. <strong>GitHub 토큰은 보안을 위해 각 기기에만 저장됩니다.</strong>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
         <button type="button" id="syncPushBtn" class="btn-primary" style="font-size:12px; padding:6px 10px;">이 기기 → 업로드</button>
@@ -344,7 +359,35 @@
       syncMeta.autoSync = Boolean(ev.target.checked);
       saveSyncMeta();
     });
+    document.getElementById("syncApiKeysChk")?.addEventListener("change", (ev) => {
+      syncMeta.includeApiKeys = Boolean(ev.target.checked);
+      saveSyncMeta();
+    });
   }
+
+  let isApplyingPull = false;
+  let autoPushTimer = null;
+  const WATCHED_KEYS = new Set([
+    "kakuyomu_reader_cfg_v1",
+    "kakuyomu_reader_cache_v1",
+    "kakuyomu_reader_limits_v1",
+    "kakuyomu_reader_work_titles_v1",
+    "kakuyomu_work_structures_v1",
+    "kakuyomu_favorites_v1",
+    "kakuyomu_seen_updates_v1",
+    "kakuyomu_bg_idle_timeout_sec"
+  ]);
+  const origSetItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = function(key, val) {
+    origSetItem.call(this, key, val);
+    if (!isApplyingPull && syncMeta.autoSync && this === window.localStorage && WATCHED_KEYS.has(String(key))) {
+      clearTimeout(autoPushTimer);
+      autoPushTimer = setTimeout(() => {
+        const { repo, token } = readBgConn();
+        if (repo && token) pushSync(true);
+      }, 12000);
+    }
+  };
 
   window.kakuyomuSync = { push: pushSync, pull: pullSync };
 
