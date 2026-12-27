@@ -27,6 +27,10 @@
           <option value="3">3바퀴</option>
         </select>
       </label>
+      <label style="display:flex; align-items:center; gap:5px; color:var(--text-muted);">
+        <span>응답 제한(초)</span>
+        <input type="number" id="bgIdleTimeoutSec" min="60" max="900" step="30" value="300" style="padding:2px 6px; font-size:12px; width:64px;" />
+      </label>
     </div>
     <div style="display:flex; flex-direction:column; gap:4px; color:var(--text-muted);">
       <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
@@ -43,4 +47,30 @@
       </label>
     </div>`;
   anchor.insertAdjacentElement("afterend", box);
+  try {
+    const tEl = document.getElementById("bgIdleTimeoutSec");
+    if (tEl) {
+      const savedT = parseInt(localStorage.getItem("kakuyomu_bg_idle_timeout_sec") || "300", 10);
+      if (Number.isFinite(savedT) && savedT >= 60 && savedT <= 900) tEl.value = String(savedT);
+      tEl.addEventListener("change", () => {
+        const v = Math.max(60, Math.min(900, parseInt(tEl.value || "300", 10) || 300));
+        tEl.value = String(v);
+        try { localStorage.setItem("kakuyomu_bg_idle_timeout_sec", String(v)); } catch (e) {}
+      });
+    }
+  } catch (e) {}
+  if (!document.getElementById("bgSecWarnModal")) {
+    const modal = document.createElement("div");
+    modal.id = "bgSecWarnModal";
+    modal.className = "modal-backdrop";
+    modal.innerHTML = `<div class="modal-card" style="max-width:380px;">
+      <div class="modal-head"><strong id="bgSecWarnTitle">확인</strong><button type="button" id="bgSecWarnCloseBtn" class="btn-icon" aria-label="닫기">×</button></div>
+      <div class="modal-body" style="padding:14px 16px; font-size:13px; line-height:1.55; white-space:pre-line;" id="bgSecWarnMsg"></div>
+      <div class="modal-foot" style="display:flex; justify-content:flex-end; gap:8px; padding:10px 16px; border-top:1px solid var(--border);">
+        <button type="button" id="bgSecWarnCancelBtn" class="btn-secondary" style="font-size:12.5px; padding:6px 12px;">취소</button>
+        <button type="button" id="bgSecWarnOkBtn" class="btn-danger" style="font-size:12.5px; padding:6px 12px;">확인</button>
+      </div>
+    </div>`;
+    document.body.appendChild(modal);
+  }
 })();
