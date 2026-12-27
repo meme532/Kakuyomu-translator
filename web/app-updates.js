@@ -1,5 +1,9 @@
 // In-app update notification banner for auto-translated favorite works (reads sync/updates.json)
 (function initAutoUpdateAlerts() {
+  const APP_WEB_VERSION = "v2026.12.27-5";
+  const verEl = document.getElementById("appVersionBadge");
+  if (verEl) verEl.textContent = APP_WEB_VERSION;
+
   const SEEN_KEY = "kakuyomu_seen_updates_v1";
   const UPDATES_PATH = "sync/updates.json";
 
