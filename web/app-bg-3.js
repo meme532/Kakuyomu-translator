@@ -264,24 +264,30 @@
       const btn = document.getElementById("bgStartBtn");
       btn.disabled = true;
       try {
+        const dispatchInputs = {
+          work_url: workUrl,
+          start_ep: String(parseInt(document.getElementById("bgStartEpInput").value, 10) || 1),
+          end_ep: String(parseInt(document.getElementById("bgEndEpInput").value, 10) || 0),
+          model: bgCfg.model,
+          chunk_chars: String(parseInt(tCfg.chunkChars, 10) || 3200),
+          quote_style: bgCfg.quote,
+          temperature: String(tCfg.temperature ?? 0.7),
+          thinking_level: String(tCfg.thinkingLevel || ""),
+          settings_json: settingsPayload,
+          api_keys: directKeys
+        };
         await bgGhFetch(`/actions/workflows/translate.yml/dispatches`, {
           method: "POST",
-          body: JSON.stringify({
-            ref: bgCfg.branch,
-            inputs: {
-              work_url: workUrl,
-              start_ep: String(parseInt(document.getElementById("bgStartEpInput").value, 10) || 1),
-              end_ep: String(parseInt(document.getElementById("bgEndEpInput").value, 10) || 0),
-              model: bgCfg.model,
-              chunk_chars: String(parseInt(tCfg.chunkChars, 10) || 3200),
-              quote_style: bgCfg.quote,
-              temperature: String(tCfg.temperature ?? 0.7),
-              thinking_level: String(tCfg.thinkingLevel || ""),
-              settings_json: settingsPayload,
-              api_keys: directKeys
-            }
-          })
+          body: JSON.stringify({ ref: bgCfg.branch, inputs: dispatchInputs })
         });
+        try {
+          const safeSettings = JSON.parse(settingsPayload);
+          safeSettings.kakuyomuCookie = "";
+          localStorage.setItem("kakuyomu_bg_last_dispatch_v1", JSON.stringify({
+            inputs: { ...dispatchInputs, settings_json: JSON.stringify(safeSettings), api_keys: "" },
+            savedAt: Date.now()
+          }));
+        } catch (e) {}
         if (directCookie && bgCfg.autoClearCookie !== false) {
           bgCfg.cookie = "";
           saveBgCfg();
@@ -300,5 +306,3 @@
       }
     });
     document.getElementById("bgRefreshBtn")?.addEventListener("click", () => bgRefreshAll(false));
-
-  
