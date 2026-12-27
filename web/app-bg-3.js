@@ -60,14 +60,18 @@
         m = document.createElement("div");
         m.id = "bgSecWarnModal";
         m.className = "modal-backdrop";
-        m.innerHTML = `<div class="modal-card" style="max-width:380px;">
-          <div class="modal-head"><strong id="bgSecWarnTitle">확인</strong><button type="button" id="bgSecWarnCloseBtn" class="btn-icon" aria-label="닫기">×</button></div>
-          <div class="modal-body" style="padding:14px 16px; font-size:13px; line-height:1.55; white-space:pre-line;" id="bgSecWarnMsg"></div>
-          <div class="modal-foot" style="display:flex; justify-content:flex-end; gap:8px; padding:10px 16px; border-top:1px solid var(--border);">
-            <button type="button" id="bgSecWarnCancelBtn" class="btn-secondary" style="font-size:12.5px; padding:6px 12px;">취소</button>
-            <button type="button" id="bgSecWarnOkBtn" class="btn-danger" style="font-size:12.5px; padding:6px 12px;">확인</button>
-          </div>
-        </div>`;
+        m.style.cssText = "padding:16px; align-items:center; justify-content:center; z-index:9999;";
+        m.innerHTML = `<div style="background:var(--bg-surface, #ffffff); color:var(--text-main, #1c1d1b); width:min(92vw, 390px); border-radius:14px; border:1px solid var(--border, #d8ddd9); box-shadow:0 18px 48px rgba(0,0,0,0.28); overflow:hidden; display:flex; flex-direction:column;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:13px 16px; border-bottom:1px solid var(--border, #e5e7eb); background:var(--bg-surface, #ffffff);">
+        <strong id="bgSecWarnTitle" style="font-size:15px; font-weight:700;">확인</strong>
+        <button type="button" id="bgSecWarnCloseBtn" aria-label="닫기" style="border:none; background:transparent; color:var(--text-muted, #666); font-size:20px; line-height:1; padding:2px 6px; cursor:pointer;">×</button>
+      </div>
+      <div id="bgSecWarnMsg" style="padding:16px; font-size:13.5px; line-height:1.58; white-space:pre-line; word-break:break-word; color:var(--text-main, #1c1d1b); background:var(--bg-surface, #ffffff);"></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; padding:12px 16px; border-top:1px solid var(--border, #e5e7eb); background:var(--surface-2, #f4f7f5);">
+        <button type="button" id="bgSecWarnCancelBtn" style="font-size:13px; font-weight:600; padding:7px 14px; border-radius:8px; border:1px solid var(--border, #cbd5ce); background:var(--bg-surface, #ffffff); color:var(--text-main, #1c1d1b); cursor:pointer;">취소</button>
+        <button type="button" id="bgSecWarnOkBtn" class="btn-danger" style="font-size:13px; font-weight:600; padding:7px 14px; border-radius:8px; border:none; background:#b34037; color:#ffffff; cursor:pointer;">확인</button>
+      </div>
+    </div>`;
         document.body.appendChild(m);
       }
       if (!m.dataset.bound) {
