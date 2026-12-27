@@ -187,6 +187,30 @@
     return modal;
   }
 
+  function askTranslateConfirm(epNum, title, onLocal, onBg) {
+    document.getElementById("favTransConfirmModal")?.remove();
+    const m = document.createElement("div");
+    m.id = "favTransConfirmModal";
+    m.style.cssText = "position:fixed; inset:0; z-index:10000; background:rgba(0,0,0,0.52); display:flex; align-items:center; justify-content:center; padding:16px;";
+    m.innerHTML = `<div style="background:var(--bg-surface, #ffffff); color:var(--text-main, #1c1d1b); width:min(92vw, 390px); border-radius:14px; border:1px solid var(--border, #d8ddd9); box-shadow:0 18px 48px rgba(0,0,0,0.3); overflow:hidden;">
+      <div style="padding:13px 16px; border-bottom:1px solid var(--border, #e5e7eb); font-size:14.5px; font-weight:700;">번역 확인</div>
+      <div style="padding:16px; font-size:13.5px; line-height:1.55; word-break:break-word;">
+        <strong>${epNum}화</strong> (${escHtml(title)})은(는) 아직 번역되지 않았습니다.<br/>지금 바로 번역하시겠습니까?
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:7px; flex-wrap:wrap; padding:11px 14px; border-top:1px solid var(--border, #e5e7eb); background:var(--surface-2, #f4f7f5);">
+        <button type="button" id="favConfCancelBtn" style="font-size:12.5px; padding:6px 12px; border-radius:8px; border:1px solid var(--border, #cbd5ce); background:var(--bg-surface, #fff); color:var(--text-main, #1c1d1b); cursor:pointer;">취소</button>
+        <button type="button" id="favConfBgBtn" style="font-size:12.5px; padding:6px 11px; border-radius:8px; border:1px solid var(--border, #cbd5ce); background:var(--bg-surface, #fff); color:var(--text-main, #1c1d1b); cursor:pointer;">백그라운드 준비</button>
+        <button type="button" id="favConfYesBtn" class="btn-primary" style="font-size:12.5px; font-weight:700; padding:6px 14px; border-radius:8px; border:none; background:var(--accent, #3D6B56); color:#fff; cursor:pointer;">예 (즉시 번역)</button>
+      </div>
+    </div>`;
+    document.body.appendChild(m);
+    const close = () => m.remove();
+    m.addEventListener("click", (ev) => { if (ev.target === m) close(); });
+    document.getElementById("favConfCancelBtn")?.addEventListener("click", close);
+    document.getElementById("favConfBgBtn")?.addEventListener("click", () => { close(); onBg(); });
+    document.getElementById("favConfYesBtn")?.addEventListener("click", () => { close(); onLocal(); });
+  }
+
   let currentState = { url: "", workId: "", episodes: [], remoteMap: new Map(), localSet: new Set() };
 
   function renderEpisodeRows() {
@@ -252,32 +276,56 @@
             }
           }
         } else {
-          // Untranslated -> prepare single-episode background translation with per-work settings
-          const bgInput = document.getElementById("bgWorkUrlInput");
-          const sInp = document.getElementById("bgStartEpInput");
-          const eInp = document.getElementById("bgEndEpInput");
-          if (bgInput) {
-            bgInput.value = currentState.url;
-            bgInput.dispatchEvent(new Event("input", { bubbles: true }));
-          }
-          if (sInp) sInp.value = String(num);
-          if (eInp) eInp.value = String(num);
-          const fav = loadFavs().find(f => normUrl(f.url) === normUrl(currentState.url));
-          if (fav?.customSettings) {
-            if (fav.customSettings.transNote && document.getElementById("transNoteInput")) {
-              document.getElementById("transNoteInput").value = fav.customSettings.transNote;
+          const ep = currentState.episodes[num - 1] || {};
+          const epTitle = String(ep.title || ep.titleOrig || `${num}화`).trim();
+          const applyPerWorkSettings = () => {
+            const fav = loadFavs().find(f => normUrl(f.url) === normUrl(currentState.url));
+            if (fav?.customSettings) {
+              if (fav.customSettings.transNote && document.getElementById("transNoteInput")) {
+                document.getElementById("transNoteInput").value = fav.customSettings.transNote;
+              }
+              if (fav.customSettings.systemPrompt && document.getElementById("systemPromptInput")) {
+                document.getElementById("systemPromptInput").value = fav.customSettings.systemPrompt;
+              }
+              if (fav.customSettings.replaceRules && document.getElementById("replaceRulesInput")) {
+                document.getElementById("replaceRulesInput").value = fav.customSettings.replaceRules;
+              }
             }
-            if (fav.customSettings.systemPrompt && document.getElementById("systemPromptInput")) {
-              document.getElementById("systemPromptInput").value = fav.customSettings.systemPrompt;
+          };
+          askTranslateConfirm(
+            num,
+            epTitle,
+            () => {
+              applyPerWorkSettings();
+              const urlInp = document.getElementById("urlInput");
+              const targetUrl = ep.url || currentState.url;
+              document.getElementById("favDetailModal").style.display = "none";
+              if (typeof window.setEnvMode === "function") window.setEnvMode("local", true);
+              if (urlInp) {
+                urlInp.value = targetUrl;
+                urlInp.dispatchEvent(new Event("input", { bubbles: true }));
+              }
+              setTimeout(() => {
+                document.getElementById("translateUrlBtn")?.click();
+              }, 120);
+            },
+            () => {
+              applyPerWorkSettings();
+              const bgInput = document.getElementById("bgWorkUrlInput");
+              const sInp = document.getElementById("bgStartEpInput");
+              const eInp = document.getElementById("bgEndEpInput");
+              if (bgInput) {
+                bgInput.value = currentState.url;
+                bgInput.dispatchEvent(new Event("input", { bubbles: true }));
+              }
+              if (sInp) sInp.value = String(num);
+              if (eInp) eInp.value = String(num);
+              document.getElementById("favDetailModal").style.display = "none";
+              if (typeof window.setEnvMode === "function") window.setEnvMode("bg", true);
+              bgInput?.scrollIntoView({ behavior: "smooth", block: "center" });
+              if (typeof window.toast === "function") window.toast(`${num}화 백그라운드 단일 번역 준비 완료`);
             }
-            if (fav.customSettings.replaceRules && document.getElementById("replaceRulesInput")) {
-              document.getElementById("replaceRulesInput").value = fav.customSettings.replaceRules;
-            }
-          }
-          document.getElementById("favDetailModal").style.display = "none";
-          if (typeof window.setEnvMode === "function") window.setEnvMode("bg", true);
-          bgInput?.scrollIntoView({ behavior: "smooth", block: "center" });
-          if (typeof window.toast === "function") window.toast(`${num}화 단일 번역 준비 완료 (시작 화=${num}, 끝 화=${num})`);
+          );
         }
       });
     });
