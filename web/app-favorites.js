@@ -247,6 +247,7 @@
           </div>
         </div>
         <div style="display:flex; gap:5px; flex-wrap:wrap;">
+          <button type="button" data-fav-act="detail" class="btn-primary" style="font-size:11px; padding:3px 8px; border-radius:7px;">목록 · 설정</button>
           <button type="button" data-fav-act="load" style="font-size:11px; padding:3px 8px; border-radius:7px;">${diff > 0 ? "새 글 번역 준비" : "불러오기"}</button>
           <button type="button" data-fav-act="check" style="font-size:11px; padding:3px 8px; border-radius:7px;">확인</button>
           ${diff > 0 ? `<button type="button" data-fav-act="seen" style="font-size:11px; padding:3px 8px; border-radius:7px;">읽음 처리</button>` : ""}
@@ -263,7 +264,8 @@
       card.querySelectorAll("[data-fav-act]").forEach(btn => {
         btn.addEventListener("click", async () => {
           const act = btn.getAttribute("data-fav-act");
-          if (act === "load") loadIntoBgTab(item);
+          if (act === "detail") { if (window.kakuyomuFavDetail && typeof window.kakuyomuFavDetail.open === "function") window.kakuyomuFavDetail.open(item.url); }
+          else if (act === "load") loadIntoBgTab(item);
           else if (act === "check") {
             btn.disabled = true;
             btn.textContent = "...";
