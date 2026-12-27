@@ -54,11 +54,36 @@
       if (typeof openBetaOptModal === "function") openBetaOptModal();
     });
     let bgSecWarnCb = null;
+    function ensureBgSecWarnModal() {
+      let m = document.getElementById("bgSecWarnModal");
+      if (!m) {
+        m = document.createElement("div");
+        m.id = "bgSecWarnModal";
+        m.className = "modal-backdrop";
+        m.innerHTML = `<div class="modal-card" style="max-width:380px;">
+          <div class="modal-head"><strong id="bgSecWarnTitle">확인</strong><button type="button" id="bgSecWarnCloseBtn" class="btn-icon" aria-label="닫기">×</button></div>
+          <div class="modal-body" style="padding:14px 16px; font-size:13px; line-height:1.55; white-space:pre-line;" id="bgSecWarnMsg"></div>
+          <div class="modal-foot" style="display:flex; justify-content:flex-end; gap:8px; padding:10px 16px; border-top:1px solid var(--border);">
+            <button type="button" id="bgSecWarnCancelBtn" class="btn-secondary" style="font-size:12.5px; padding:6px 12px;">취소</button>
+            <button type="button" id="bgSecWarnOkBtn" class="btn-danger" style="font-size:12.5px; padding:6px 12px;">확인</button>
+          </div>
+        </div>`;
+        document.body.appendChild(m);
+      }
+      if (!m.dataset.bound) {
+        m.dataset.bound = "1";
+        m.querySelector("#bgSecWarnOkBtn")?.addEventListener("click", () => closeBgSecWarn(true));
+        m.querySelector("#bgSecWarnCancelBtn")?.addEventListener("click", () => closeBgSecWarn(false));
+        m.querySelector("#bgSecWarnCloseBtn")?.addEventListener("click", () => closeBgSecWarn(false));
+      }
+      return m;
+    }
     function openBgSecWarn(title, msg, onResult) {
-      const m = document.getElementById("bgSecWarnModal");
-      if (!m) { onResult(true); return; }
-      document.getElementById("bgSecWarnTitle").textContent = title;
-      document.getElementById("bgSecWarnMsg").textContent = msg;
+      const m = ensureBgSecWarnModal();
+      const tEl = m.querySelector("#bgSecWarnTitle");
+      const msgEl = m.querySelector("#bgSecWarnMsg");
+      if (tEl) tEl.textContent = title;
+      if (msgEl) msgEl.textContent = msg;
       bgSecWarnCb = onResult;
       m.classList.add("open");
     }
@@ -69,9 +94,6 @@
       bgSecWarnCb = null;
       if (cb) cb(accepted);
     }
-    document.getElementById("bgSecWarnOkBtn")?.addEventListener("click", () => closeBgSecWarn(true));
-    document.getElementById("bgSecWarnCancelBtn")?.addEventListener("click", () => closeBgSecWarn(false));
-    document.getElementById("bgSecWarnCloseBtn")?.addEventListener("click", () => closeBgSecWarn(false));
 
     document.getElementById("bgAllowDirectKey")?.addEventListener("change", (e) => {
       if (e.target.checked) {
@@ -247,6 +269,7 @@
         retryDeepSplit: document.getElementById("bgRetryDeepSplit")?.checked !== false,
         retryLowerThinking: document.getElementById("bgRetryLowerThinking")?.checked !== false,
         retrySwitchModel: document.getElementById("bgRetrySwitchModel")?.checked !== false,
+        idleTimeoutSec: Math.max(60, Math.min(900, parseInt(document.getElementById("bgIdleTimeoutSec")?.value || localStorage.getItem("kakuyomu_bg_idle_timeout_sec") || "300", 10) || 300)),
         kakuyomuCookie: directCookie,
         pdfOptions: {
           pdfIndent: cfg.pdfIndent !== false,
