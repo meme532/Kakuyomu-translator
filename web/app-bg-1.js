@@ -1,5 +1,5 @@
     // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
-    const APP_WEB_VERSION = "v2026.12.27-1";
+    const APP_WEB_VERSION = "v2026.12.27-2";
     (function renderAppVersion() {
       const el = document.getElementById("appVersionBadge");
       if (el) el.textContent = APP_WEB_VERSION;
@@ -124,10 +124,27 @@
           if (!runId) return toast("재시도할 실행 기록을 찾지 못했습니다.");
           if (btn) { btn.disabled = true; btn.textContent = "요청 중..."; }
           try {
-            await bgGhFetch(`/actions/runs/${runId}/rerun`, { method: "POST" });
-            toast("재시도를 요청했습니다! 완료된 회차는 건너뛰고 이어서 진행합니다.");
+            let savedRaw = null;
+            try { savedRaw = JSON.parse(localStorage.getItem("kakuyomu_bg_last_dispatch_v1") || "null"); } catch (e) {}
+            if (savedRaw && savedRaw.inputs && savedRaw.inputs.work_url) {
+              const tCfg = (typeof getBgTransCfg === "function") ? getBgTransCfg() : {};
+              const prov = tCfg.provider || "gemini";
+              const rawKey = prov === "openai" ? tCfg.openaiKey : prov === "anthropic" ? tCfg.anthropicKey : tCfg.geminiKeys;
+              const directKeys = bgCfg.allowDirectKey
+                ? String(rawKey || "").split(/[\n,]+/).map(k => k.trim()).filter(Boolean).join(",")
+                : "";
+              const inputs = { ...savedRaw.inputs, api_keys: directKeys };
+              await bgGhFetch(`/actions/workflows/translate.yml/dispatches`, {
+                method: "POST",
+                body: JSON.stringify({ ref: bgCfg.branch || "main", inputs })
+              });
+              toast("최신 코드로 재시도를 시작했습니다! 완료된 회차는 건너뛰고 이어서 진행합니다.");
+            } else {
+              await bgGhFetch(`/actions/runs/${runId}/rerun`, { method: "POST" });
+              toast("이전 설정으로 재시도를 요청했습니다. (새 코드 적용은 '번역 시작'을 눌러주세요)");
+            }
             setBgLoadProgress("재시도 작업 시작 대기 중...", 10);
-            setTimeout(() => bgRefreshAll(false), 2000);
+            setTimeout(() => bgRefreshAll(false), 2500);
           } catch (e) {
             toast(`재시도 실패: ${e.message}`);
             if (btn) { btn.disabled = false; btn.textContent = "재시도"; }
@@ -378,4 +395,3 @@
         }
       }
     }
-
