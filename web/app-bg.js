@@ -1,6 +1,6 @@
 // Modular loader for Background Translator UI (keeps every file small for direct GitHub pushes)
 (function loadBgModules() {
-  const v = "v2026.12.27-7";
+  const v = "v2027.01.02-1";
   const parts = [
     "./app-bg-opts.js?v=" + v,
     "./app-bg-1.js?v=" + v,

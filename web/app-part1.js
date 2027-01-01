@@ -231,12 +231,18 @@
         return [];
       }
     }
+    let cacheWriteFailed = false;
     function saveCache() {
       try {
-        localStorage.setItem(STORAGE_CACHE, JSON.stringify(cache.slice(0, 200)));
-      } catch {
-        cache = cache.slice(0, 60);
         localStorage.setItem(STORAGE_CACHE, JSON.stringify(cache));
+        cacheWriteFailed = false;
+        return true;
+      } catch {
+        cacheWriteFailed = true;
+        toast("번역 저장 실패 · 앱을 닫기 전에 번역을 내보내고 저장 공간을 확보해 주세요.");
+        return false;
+      } finally {
+        document.getElementById("storage-warning").hidden = !cacheWriteFailed;
       }
     }
 
@@ -1017,8 +1023,9 @@
       });
       cache.unshift({
         key,
-        savedAt: new Date().toLocaleString("ko-KR"),
         ...ep,
+        savedAt: new Date().toLocaleString("ko-KR"),
+        savedAtMs: Date.now(),
         url: normUrl || ep.url || ""
       });
       saveCache();

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Serif+KR:wght@400;600&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=v2026.12.26-13" />
+  <link rel="stylesheet" href="./styles.css?v=v2027.01.02-1" />
 </head>
 <body>
   <div class="app-shell">
@@ -17,7 +17,7 @@
     <header class="topbar">
       <div class="brand" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>웹소설 번역기</span>
-        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2026.12.26-4</span>
+        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2027.01.02-1</span>
         <span id="envBadge" class="badge">웹 모드</span>
         <div id="envModeToggle" style="display:inline-flex; align-items:center; background:var(--surface-2, #EEF2EF); border:1px solid var(--border); border-radius:999px; padding:2px; gap:2px;">
           <button type="button" data-env-mode="local" class="env-mode-btn active" style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; border:0; background:var(--accent, #3D6B56); color:#fff; cursor:pointer;">로컬</button>
@@ -28,6 +28,7 @@
         <button id="loginBtn" type="button">카쿠요무 로그인</button>
         <button id="quotaBtn" type="button" class="btn-icon">사용량</button>
         <button id="demoModeBtn" type="button" class="btn-icon">샘플</button>
+        <span id="storage-warning" role="alert" hidden style="position:fixed;left:5%;right:5%;bottom:calc(16px + env(safe-area-inset-bottom));z-index:99999;background:#8c2131;color:white;padding:10px;border-radius:10px;font-size:13px;pointer-events:none">번역 저장 실패 · 닫기 전에 번역을 내보내고 저장 공간을 확보해 주세요.</span>
         <button id="historyBtn" type="button" class="btn-icon">기록</button>
         <button id="settingsBtn" type="button" class="btn-icon">설정</button>
       </div>
@@ -817,9 +818,9 @@
 
   <div class="toast" id="toast"></div>
 
-    <script src="./app-part1.js?v=v2026.12.26-13"></script>
-  <script src="./app-part2.js?v=v2026.12.26-13"></script>
-  <script src="./app-part3.js?v=v2026.12.26-13"></script>
-  <script src="./app-bg.js?v=v2026.12.26-13"></script>
+    <script src="./app-part1.js?v=v2027.01.02-1"></script>
+  <script src="./app-part2.js?v=v2027.01.02-1"></script>
+  <script src="./app-part3.js?v=v2027.01.02-1"></script>
+  <script src="./app-bg.js?v=v2027.01.02-1"></script>
 </body>
 </html>

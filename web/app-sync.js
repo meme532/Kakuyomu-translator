@@ -7,7 +7,7 @@
   const SECRET_BG_FIELDS = ["token", "apiKeys", "cookie"];
   const MAX_CACHE_ITEMS_SYNC = 200;
 
-  let syncMeta = { lastPushAt: "", lastPullAt: "", autoSync: true, includeApiKeys: true };
+  let syncMeta = { lastPushAt: "", lastPullAt: "", autoSync: true, includeApiKeys: false };
   try { syncMeta = { ...syncMeta, ...(JSON.parse(localStorage.getItem(SYNC_META_KEY) || "{}") || {}) }; } catch (e) {}
 
   function saveSyncMeta() {
@@ -100,7 +100,7 @@
     const rawSeenUpdates = safeReadJson("kakuyomu_seen_updates_v1", []);
     const idleTimeoutSec = Math.max(60, Math.min(900, parseInt(localStorage.getItem("kakuyomu_bg_idle_timeout_sec") || "300", 10) || 300));
 
-    const trimmedCache = Array.isArray(rawCache) ? rawCache.slice(0, MAX_CACHE_ITEMS_SYNC) : [];
+    const trimmedCache = Array.isArray(rawCache) ? mergeCacheLists(rawCache, []).slice(0, MAX_CACHE_ITEMS_SYNC) : [];
 
     return {
       schemaVersion: 1,
@@ -118,24 +118,29 @@
     };
   }
 
+  function cacheTime(item) {
+    const value = item.savedAtMs || item.savedAt || item.updatedAt;
+    if (typeof value === "number") return value;
+    const ko = String(value).match(/^(\d{4})\.\s*(\d+)\.\s*(\d+)\.\s*(오전|오후)\s*(\d+):(\d+)(?::(\d+))?/);
+    if (ko) {
+      const hour = Number(ko[5]) % 12 + (ko[4] === "오후" ? 12 : 0);
+      return new Date(+ko[1], +ko[2]-1, +ko[3], hour, +ko[6], +(ko[7] || 0)).getTime();
+    }
+    return Date.parse(value) || 0;
+  }
+
   function mergeCacheLists(localArr, remoteArr) {
     const map = new Map();
-    const put = (item) => {
-      if (!item || typeof item !== "object") return;
-      const key = String(item.url || item.id || `${item.workId || ""}:${item.epNum || item.title || ""}`);
-      if (!key) return;
+    for (const item of [...localArr, ...remoteArr]) {
+      if (!item || typeof item !== "object") continue;
+      const url = String(item.url || "");
+      const episode = url.match(/(?:\/episodes\/|^ep:)(\d+)/i);
+      const key = episode ? "ep:" + episode[1] :
+        (url ? normalizeEpUrl(url) : item.key || item.id || JSON.stringify(item));
       const prev = map.get(key);
-      if (!prev) {
-        map.set(key, item);
-        return;
-      }
-      const prevTs = Date.parse(prev.savedAt || prev.updatedAt || 0) || 0;
-      const nextTs = Date.parse(item.savedAt || item.updatedAt || 0) || 0;
-      map.set(key, nextTs >= prevTs ? item : prev);
-    };
-    (Array.isArray(localArr) ? localArr : []).forEach(put);
-    (Array.isArray(remoteArr) ? remoteArr : []).forEach(put);
-    return Array.from(map.values()).slice(0, 200);
+      if (!prev || cacheTime(item) > cacheTime(prev)) map.set(key, item);
+    }
+    return [...map.values()].sort((a, b) => cacheTime(b) - cacheTime(a));
   }
 
   function mergeFavorites(localArr, remoteArr) {
@@ -223,8 +228,11 @@
     // 7. Cached works/episodes (merge)
     if (Array.isArray(remote.cache)) {
       const localCache = safeReadJson("kakuyomu_reader_cache_v1", []);
+      if (cacheWriteFailed) throw new Error("기기에 저장되지 않은 번역이 있어 병합을 중단했습니다.");
       const mergedCache = mergeCacheLists(localCache, remote.cache);
       localStorage.setItem("kakuyomu_reader_cache_v1", JSON.stringify(mergedCache));
+      cache = mergedCache;
+      renderHistory();
     }
 
     // 8. Favorite works & seen updates (merge)
@@ -269,6 +277,7 @@
       await ensurePrivateRepo();
       const { branch } = readBgConn();
       const existing = await ghReq(`/contents/${SYNC_PATH}?ref=${encodeURIComponent(branch)}`, { allow404: true });
+      if (cacheWriteFailed) throw new Error("저장되지 않은 번역이 있어 업로드를 중단했습니다.");
       const payload = buildPayload();
       const jsonStr = JSON.stringify(payload);
       const body = {
@@ -342,7 +351,7 @@
         </div>
       </div>
       <div style="font-size:11.5px; color:var(--text-muted); line-height:1.45; margin-bottom:8px;">
-        Private 저장소(<code>${SYNC_PATH}</code>)에 번역·세부·뷰어·PDF·쿼터 설정 · 전체 캐시(최대 200건) · 즐겨찾기 · (선택) API 키를 자동 동기화합니다. <strong>GitHub 토큰은 보안을 위해 각 기기에만 저장됩니다.</strong>
+        Private 저장소(<code>${SYNC_PATH}</code>)에 번역·세부·뷰어·PDF·쿼터 설정 · 최근 번역(업로드 최대 200건) · 즐겨찾기 · (선택) API 키를 자동 동기화합니다. <strong>GitHub 토큰은 보안을 위해 각 기기에만 저장됩니다.</strong>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
         <button type="button" id="syncPushBtn" class="btn-primary" style="font-size:12px; padding:6px 10px;">이 기기 → 업로드</button>
