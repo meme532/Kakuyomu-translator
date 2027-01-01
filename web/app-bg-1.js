@@ -1,5 +1,100 @@
+    const bgWorkCache = new Map();
+    const bgEpisodeCache = new Map();
+    async function mapLimited(list, fn, count=4) {
+      let cursor=0;
+      const result=new Array(list.length);
+      await Promise.all(Array.from({length:Math.min(count,list.length)},async()=>{
+        while(cursor<list.length) {
+          const i=cursor++;
+          result[i]=await fn(list[i],i);
+        }
+      }));
+      return result;
+    }
+    function epIndex(f) {return Number(f.name.match(/^ep_(\d+)/)?.[1]);}
+    const bgCacheKey=(work,f)=>[bgCfg.repo,bgCfg.branch,work.id,f.name,f.sha].join("|");
+    async function loadEpisodeFile(work,f) {
+      const key=bgCacheKey(work,f);
+      if(f.sha && bgEpisodeCache.has(key))return bgEpisodeCache.get(key);
+      const data=await bgGhFetch(f.sha ? "/git/blobs/"+encodeURIComponent(f.sha) :
+        "/contents/translations/"+encodeURIComponent(work.id)+"/"+encodeURIComponent(f.name)+"?ref="+encodeURIComponent(bgCfg.branch));
+      const ep=JSON.parse(bgB64ToUtf8(data.content));
+      if(!Array.isArray(ep.parasOrig)||!Array.isArray(ep.parasKo)||Number(ep.episodeIndex)!==epIndex(f))throw Error(f.name+" 형식 확인 필요");
+      if(f.sha) {
+        if(bgEpisodeCache.size>=120)bgEpisodeCache.delete(bgEpisodeCache.keys().next().value);
+        bgEpisodeCache.set(key,ep);
+      }
+      return ep;
+    }
+    function showWorkRepair(work,host) {
+      host.hidden=!host.hidden;
+      if(host.hidden)return;
+      host.replaceChildren();
+      const controls=document.createElement("div");
+      controls.className="repair-controls";
+      const field=document.createElement("input");
+      field.type="number";field.min="1";field.placeholder="회차 번호";
+      field.setAttribute("aria-label","회차 번호");
+      const status=document.createElement("div");
+      status.className="hint";
+      const list=document.createElement("div");
+      list.className="repair-episodes";
+      const file=()=>work.epFiles.find(f=>epIndex(f)===Number(field.value));
+      function button(parent,label,handler) {
+        const btn=document.createElement("button");
+        btn.type="button";btn.textContent=label;
+        btn.onclick=async()=>{
+          btn.disabled=true;
+          try{await handler(btn);}catch(e){status.textContent=e.message;}
+          finally{btn.disabled=false;}
+        };
+        parent.append(btn);
+        return btn;
+      }
+      function showInventory(rows) {
+        list.replaceChildren();
+        status.textContent=rows.length ? "미번역 포함 "+rows.length+"화 · 회차를 선택하세요" : "미번역 문단이 없습니다.";
+        for(const row of rows)button(list,row.episode+"화 · 미번역 "+row.pending+" / 차단 "+row.held,()=>{
+          field.value=row.episode;status.textContent=row.episode+"화 선택 · 차단된 "+row.held+"문단만 보완 가능";
+        });
+      }
+      controls.append(field);
+      button(controls,"한 화 열기",async btn=>{
+        const f=file();
+        if(!f)throw Error("저장된 회차 번호를 입력해 주세요.");
+        await bgImportWorkIntoApp({...work,epFiles:[f]},btn);
+      });
+      button(controls,"차단 문단 보완",async btn=>{
+        const f=file();
+        if(!f)throw Error("저장된 회차 번호를 입력해 주세요.");
+        const ep=await loadEpisodeFile(work,f);
+        const n=ep.parasKo.filter((t,i)=>/^\[API 차단[^\]]*PROHIBITED_CONTENT/i.test(t||"") && !ep.manualRows?.[i]).length;
+        if(!n)throw Error("이 회차에는 보완할 차단 문단이 없습니다.");
+        if(!confirm(ep.episodeIndex+"화의 차단 "+n+"문단만 M2M100으로 보완합니다. GitHub Actions 실행 시간이 사용됩니다. 계속할까요?"))return;
+        const num=String(ep.episodeIndex);
+        await bgGhFetch("/actions/workflows/translate.yml/dispatches",{method:"POST",body:JSON.stringify({
+          ref:bgCfg.branch||"main",inputs:{work_url:ep.url||"saved",start_ep:num,end_ep:num,
+            settings_json:JSON.stringify({repairOnly:true,repairWorkId:work.id})}
+        })});
+        status.textContent=num+"화 보완 시작 · 실행이 끝나면 한 화 열기로 확인하세요.";
+        toast(status.textContent);
+        setTimeout(()=>bgRefreshAll(false),3000);
+      }).className="btn-primary";
+      button(controls,"미번역 확인",async()=>{
+        let done=0;
+        const rows=await mapLimited(work.epFiles,async f=>{
+          const ep=await loadEpisodeFile(work,f);
+          status.textContent="확인 중 "+(++done)+" / "+work.epFiles.length+"화";
+          return {episode:ep.episodeIndex,pending:missingRows(ep),held:ep.parasKo.filter(t=>/^\[API 차단[^\]]*PROHIBITED_CONTENT/i.test(t||"")).length};
+        });
+        showInventory(rows.filter(x=>x.pending));
+      });
+      host.append(controls,status,list);
+      if(Array.isArray(work.metaObj?.pendingEpisodes))showInventory(work.metaObj.pendingEpisodes);
+      else status.textContent="번호로 바로 열거나 미번역 확인으로 전체 회차를 검사하세요.";
+    }
     // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
-    const APP_WEB_VERSION = "v2027.01.02-5";
+    const APP_WEB_VERSION = "v2027.01.02-6";
     (function renderAppVersion() {
       const el = document.getElementById("appVersionBadge");
       if (el) el.textContent = APP_WEB_VERSION;
@@ -138,6 +233,7 @@
               if ((settings.provider || "gemini") !== prov)
                 return toast("제공자가 바뀌었습니다. 현재 설정에서 번역 시작을 눌러 주세요.");
               delete settings.supplement;
+              settings.offlineFallback=useOffline("bg");
               settings.recoverHeld = false;
               settings.geminiRecoveryLimit = recoveryLimit("bg");
               inputs.settings_json = JSON.stringify(settings);
@@ -204,7 +300,13 @@
         }
         let doneWorks = 0;
         setBgLoadProgress(`저장된 번역본 목록 읽는 중... (0/${works.length})`, 30);
-        const rows = await Promise.all(works.map(async w => {
+        const rows = await mapLimited(works,async w => {
+          const cacheKey=[bgCfg.repo,bgCfg.branch,w.name].join("|");
+          const previous=bgWorkCache.get(cacheKey);
+          if(w.sha && previous?.sha===w.sha) {
+            doneWorks++;
+            return {...previous.row,displayTitle:previous.row.metaObj?.workTitleKo || previous.row.displayTitle};
+          }
           let files = [];
           try { files = await bgGhFetch(`/contents/translations/${encodeURIComponent(w.name)}?ref=${encodeURIComponent(bgCfg.branch)}`); } catch (e) {}
           const arr = Array.isArray(files) ? files : [];
@@ -232,8 +334,10 @@
           }
           doneWorks += 1;
           setBgLoadProgress(`저장된 번역본 읽는 중... (${doneWorks}/${works.length})`, 30 + (doneWorks / works.length) * 65);
-          return { id: w.name, displayTitle, statText, metaObj, statusObj, epFiles };
-        }));
+          const row={id:w.name,displayTitle,statText,metaObj,statusObj,epFiles};
+          if (w.sha && epFiles.length && metaObj) bgWorkCache.set(cacheKey,{sha:w.sha,row});
+          return row;
+        });
 
         const fmtEta = (sec) => {
           if (!Number.isFinite(sec) || sec <= 0) return "";
@@ -301,19 +405,29 @@
           }
         }
 
+        const activeManager=box.querySelector(".repair-box:not([hidden])")?.parentElement?.querySelector("[data-manage]")?.dataset.manage;
+        const activeNumber=box.querySelector(".repair-box:not([hidden]) input")?.value;
         box.innerHTML = rows.map(w => `
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:12px;">
-            <div style="min-width:0; flex:1;"><strong>${String(w.displayTitle || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}</strong> · <span style="color:var(--accent, #3D6B56); font-weight:600;">완료 ${w.epFiles.length}화</span><span style="color:var(--text-muted);">${String(w.statText || "")}</span></div>
+          <div class="work-record" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:10px; border:1px solid var(--border); border-radius:12px; margin-bottom:8px; font-size:13px;">
+            <div style="min-width:0; flex:1;"><strong>${String(w.displayTitle || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}</strong> · <span style="color:var(--accent, #3D6B56); font-weight:600;">저장 ${w.epFiles.length}화${w.metaObj?.pendingEpisodes?.length ? " · 미번역 포함 "+Number(w.metaObj.pendingEpisodes.length)+"화" : ""}</span><span style="color:var(--text-muted);">${String(w.statText || "").replace(/&/g,"&amp;").replace(/</g,"&lt;")}</span></div>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button type="button" class="btn-primary" data-bg-import="${w.id}" style="font-size:12px; padding:4px 9px;">앱으로 불러오기 (PDF 출력)</button>
+              <button type="button" data-manage="${w.id}">회차 관리</button>
+              <button type="button" class="btn-primary" data-bg-import="${w.id}" style="font-size:12px; padding:4px 9px;">전체 불러오기</button>
               <button type="button" class="btn-danger" data-bg-del-work="${w.id}" style="font-size:12px; padding:4px 8px;">삭제</button>
             </div>
+            <div class="repair-box" hidden></div>
             ${renderStatusHtml(w.statusObj)}
           </div>
         `).join("");
 
         document.querySelectorAll("[data-bg-rerun-live]").forEach(btn => {
           btn.addEventListener("click", () => window.__bgRerunWorkflow?.(btn.dataset.bgRerunLive, btn));
+        });
+        box.querySelectorAll("[data-manage]").forEach(btn=>{
+          const work=rows.find(w=>w.id===btn.dataset.manage);
+          const host=btn.parentElement.parentElement.querySelector(".repair-box");
+          btn.onclick=()=>showWorkRepair(work,host);
+          if(work.id===activeManager){showWorkRepair(work,host);host.querySelector("input").value=activeNumber||"";}
         });
         box.querySelectorAll("[data-bg-import]").forEach(btn => {
           const hit = rows.find(r => r.id === btn.dataset.bgImport);

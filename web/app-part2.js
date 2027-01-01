@@ -662,6 +662,11 @@
     }
     function showRecovery(mode) {
       const select=document.getElementById("recoveryLimit");
+      const toggle=document.getElementById("offlineEnabled");
+      toggle.checked=useOffline(mode);
+      toggle.disabled=mode==="local"&&!appleAvailable();
+      document.getElementById("offlineLabel").textContent=mode==="bg"?"M2M100으로 차단 문단 보완":appleAvailable()?"Apple 기기 번역으로 차단 문단 보완":"Apple 번역 · IPA 1.0.61 및 iOS 18 이상 필요";
+      toggle.onchange=()=>{try{localStorage.setItem("kaku_offline_"+mode,toggle.checked?"on":"off");}catch{toggle.checked=useOffline(mode);toast("저장 공간을 확인해 주세요.");}};
       select.value=String(recoveryLimit(mode));
       select.onchange=()=>{
         try { localStorage.setItem("kaku_recovery_v1_"+mode,select.value); }
@@ -887,6 +892,7 @@
     })();
 
     /* 기록 모달 */
+    document.getElementById("historySearch").addEventListener("input",renderHistory);
     document.getElementById("pendingOnly").addEventListener("change",renderHistory);
     function renderHistory() {
       const box = document.getElementById("historyList");
@@ -896,12 +902,15 @@
         return;
       }
       const only = document.getElementById("pendingOnly").checked;
+      const q=String(document.getElementById("historySearch").value||"").trim().toLowerCase();
+      document.getElementById("historyStats").textContent="저장 "+cache.length+"건 · 미번역 "+cache.filter(missingRows).length+"건";
       if (only && !cache.some(missingRows)) {
         box.textContent = "미번역 문단이 없습니다.";
         return;
       }
       cache.forEach((item, idx) => {
         if (only && !missingRows(item)) return;
+        if (q && ![item.workTitleKo,item.workTitle,item.titleKo,item.titleOrig,item.episodeIndex?item.episodeIndex+"화":""].join(" ").toLowerCase().includes(q)) return;
         const row = document.createElement("div");
         row.className = "history-item";
         const info = document.createElement("div");
@@ -943,13 +952,14 @@
         row.appendChild(info);
         const heldRows = (item.parasOrig || []).map((text,id)=>({text,id})).filter(x=>
           x.text?.trim() && /^\[API 차단[^\]]*PROHIBITED_CONTENT/i.test(item.parasKo?.[x.id] || ""));
-        if (heldRows.length && cfg.provider==="gemini") {
+        const device=typeof appleAvailable==="function" && appleAvailable();
+        if (heldRows.length && (device || cfg.provider==="gemini")) {
           const recover=document.createElement("button");
           recover.type="button";
-          recover.textContent="복구";
+          recover.textContent=device?"Apple 보완":"복구";
           recover.onclick=async()=>{
             if (currentAbort || batchState.running) return toast("진행 중인 번역을 먼저 마쳐 주세요.");
-            if (!confirm("로컬 Gemini로 보류된 "+heldRows.length+"문단만 번역할까요? 추가 호출 요금이 발생할 수 있습니다.")) return;
+            if (!confirm(device ? "Apple 기기 번역으로 차단된 "+heldRows.length+"문단만 보완할까요?" : "로컬 Gemini로 보류된 "+heldRows.length+"문단만 번역할까요? 추가 호출 요금이 발생할 수 있습니다.")) return;
             recover.disabled=true;
             const controller=new AbortController();
             currentAbort=controller;
@@ -973,7 +983,14 @@
                 added.forEach(id=>saved.add(id));
                 if (item.url) batchState.results=batchState.results.map(x=>isSameEpisodeUrl(x.url,item.url) ? protectTranslation(item,x,true) : x);
               };
-              merge(await translateLines(lines,merge));
+              if(device) {
+                const mapped=lines.map((text,id)=>({text,id}));
+                await appleOnly(mapped,accepted=>{
+                  const output=[];
+                  accepted.forEach(([r,ko])=>{output[r.id]=applyReplace(ko);});
+                  merge(output);
+                });
+              } else merge(await translateLines(lines,merge));
               toast("복구 완료 "+saved.size+"/"+lines.length+"문단");
             } catch(err) { toast(err.message); }
             finally {
@@ -986,6 +1003,7 @@
         row.appendChild(del);
         box.appendChild(row);
       });
+      if (!box.childElementCount && q) box.textContent="일치하는 기록이 없습니다.";
     }
     document.getElementById("historyBtn").addEventListener("click", () => {
       renderHistory();
@@ -1337,3 +1355,12 @@
     });
 
     let lastExportPayload = { content: "", filename: "", mime: "text/plain;charset=utf-8", plainText: "" };
+
+document.addEventListener("DOMContentLoaded",()=>{
+  document.getElementById("jumpToShelf").onclick=()=>document.getElementById("bgWorksList").scrollIntoView({behavior:"smooth",block:"start"});
+  function refreshBadge(){
+    document.getElementById("localOfflineBadge").textContent=cfg.provider==="gemini"&&appleAvailable()&&useOffline("local")?"Apple 번역 대기":"로컬";
+  }
+  refreshBadge();
+  document.getElementById("settingsModal").addEventListener("change",refreshBadge);
+});

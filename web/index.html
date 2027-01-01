@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Serif+KR:wght@400;600&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=v2027.01.02-5" />
+  <link rel="stylesheet" href="./styles.css?v=v2027.01.02-6" />
 <style>
 .translation-repair{border:1px solid var(--border);background:var(--bg-subtle);border-radius:12px;padding:12px;font-size:15px;white-space:normal}
 .translation-repair summary{cursor:pointer;font-weight:600;color:var(--accent)}
@@ -38,6 +38,44 @@ html[data-design="new"] .bottombar{box-shadow:0 -4px 18px #1b254309}
 html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
 @media(max-width:600px){html[data-design="new"] .input-card{padding:12px}.input-row{flex-wrap:wrap}.input-row input{flex-basis:100%}.reader-card{border-radius:14px}.brand{row-gap:5px!important}}
 </style>
+<style>
+.mode-heading,.history-tools>div,#pendingNav:not([hidden]),.repair-controls,.repair-episodes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mode-heading,.history-tools>div,#pendingNav{justify-content:space-between}
+.mode-heading{margin:4px 0 12px}
+.mode-heading strong{font-size:18px;letter-spacing:-.04em}
+.mode-heading span,#historyStats,.repair-box .hint{color:var(--text-muted);font-size:12px}
+.repair-box{width:100%;min-width:0;padding:12px;background:var(--bg-subtle);border-radius:14px}
+.repair-controls input{width:100px;min-width:72px;flex:1;min-height:38px}
+.repair-controls button,.repair-episodes button,.work-record button{font-size:12px;min-height:34px}
+.repair-episodes{max-height:180px;overflow:auto}
+.history-tools{padding:10px 16px;border-bottom:1px solid var(--border);font-size:13px}
+.history-tools label{display:flex;align-items:center;gap:5px}
+#pendingOnly{width:17px;height:17px;accent-color:var(--accent)}
+#historySearch{width:100%;height:40px;border-radius:12px;border:1px solid var(--border);background:var(--bg-subtle);padding:0 12px;color:var(--text-main);font-size:16px;margin-bottom:8px}
+#pendingNav:not([hidden]){position:sticky;top:4px;z-index:3;background:var(--accent-soft);color:var(--accent);padding:8px 12px;border-radius:12px;font-size:13px}
+html[data-design="new"] .mode-heading span{padding:5px 10px;border-radius:20px;background:var(--accent-soft);color:var(--accent);font-weight:600}
+html[data-design="new"] .work-record{background:var(--bg-surface);box-shadow:0 4px 12px #1925480b;padding:14px!important;gap:12px!important;border-radius:16px!important}
+html[data-design="new"] .work-record>div:first-child{flex-basis:100%!important;overflow-wrap:anywhere}
+html[data-design="new"] .work-record strong{font-size:15px;letter-spacing:-.025em}
+html[data-design="new"] .work-record [data-manage]{background:var(--accent-soft);color:var(--accent);font-weight:700}
+html[data-design="new"] #envModeToggle{padding:4px!important}
+html[data-design="new"] .env-mode-btn{min-height:28px;font-size:12px!important}
+html[data-design="new"] #urlPanel .input-row{display:grid;grid-template-columns:1fr 1fr}
+html[data-design="new"] #urlInput{grid-column:1/-1;min-height:46px}
+html[data-design="new"] #urlPanel .input-row button{min-height:40px}
+html[data-design="new"] #historyBtn{order:-2;background:var(--accent-soft);color:var(--accent)}
+html[data-design="new"] #historyModal .modal-sheet{max-width:680px}
+@media(max-width:540px){
+.history-item{flex-wrap:wrap;gap:6px}.history-item .history-info{flex-basis:100%}
+#historyModal .modal-header{flex-wrap:wrap}
+.repair-controls input{flex-basis:90px}
+html[data-design="new"] .topbar .brand{justify-content:space-between}
+html[data-design="new"] .brand #envModeToggle{order:2}
+html[data-design="new"] #envBadge{display:none}
+html[data-design="new"] .topbar-actions{gap:6px}
+}
+@media print{#pendingNav:not([hidden]){display:none}}
+</style>
 </head>
 <body>
   <div class="app-shell">
@@ -45,7 +83,7 @@ html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
     <header class="topbar">
       <div class="brand" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>웹소설 번역기</span>
-        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2027.01.02-5</span>
+        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2027.01.02-6</span>
         <span id="envBadge" class="badge">웹 모드</span>
         <div id="envModeToggle" style="display:inline-flex; align-items:center; background:var(--surface-2, #EEF2EF); border:1px solid var(--border); border-radius:999px; padding:2px; gap:2px;">
           <button type="button" data-env-mode="local" class="env-mode-btn active" style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; border:0; background:var(--accent, #3D6B56); color:#fff; cursor:pointer;">로컬</button>
@@ -71,6 +109,7 @@ html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
         </div>
 
         <div id="urlPanel">
+          <div class="mode-heading"><strong>작품 번역</strong><span id="localOfflineBadge">로컬</span></div>
           <div class="input-row" style="flex-wrap:wrap;">
             <input id="urlInput" type="url" placeholder="카쿠요무 · 나로우 · 노벨업+ · 알파폴리스 URL" autocomplete="off" style="flex:1; min-width:200px;" />
             <button id="translateUrlBtn" type="button" class="btn-primary">번역</button>
@@ -89,6 +128,7 @@ html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
         </div>
 
         <div id="bgPanel" style="display:none;">
+          <div class="mode-heading"><strong>백그라운드 작업</strong><button type="button" id="jumpToShelf">저장된 작품 ↓</button></div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
             <span style="font-size:12px; color:var(--text-muted);">상태: <strong id="bgConnStatusText">미연결 (설정에서 Private 저장소 연결)</strong></span>
             <button type="button" id="bgOpenSettingsShortcutBtn" style="font-size:12px; padding:3px 9px; border-radius:999px;">저장소 연결 설정</button>
@@ -222,6 +262,7 @@ html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
           <a id="readerSourceUrlLink" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent, #3D6B56); text-decoration:underline; word-break:break-all; flex:1; min-width:140px;"></a>
           <button type="button" id="readerSourceUrlCopyBtn" style="padding:2px 8px; font-size:11px; border-radius:999px; flex-shrink:0;">복사</button>
         </div>
+        <div id="pendingNav" hidden><span></span><button type="button">다음 미번역 ↓</button></div>
         <div id="readerContent">
           <div class="empty-state">
             상단 <strong>설정</strong>에서 API 키(Gemini 기본, OpenAI / Claude 지원)를 입력한 뒤<br />
@@ -277,6 +318,7 @@ html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
           <!-- Gemini -->
           <div id="cfgGemini">
             <div class="field" style="padding:12px;border:1px solid var(--border);border-radius:12px">
+              <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="offlineEnabled" style="width:auto"><span id="offlineLabel">차단 문단 자동 보완</span></label>
               <label for="recoveryLimit">Gemini 문단 자동 복구</label>
               <select id="recoveryLimit">
                 <option value="0">사용 안 함</option>
@@ -284,7 +326,7 @@ html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
                 <option value="6">최대 6회 · 기본</option>
                 <option value="12">최대 12회 · 세밀하게</option>
               </select>
-              <div class="hint">차단된 묶음마다 남은 본문을 나눠 선택한 Gemini 모델로 번역합니다. 추가 호출에 요금이 발생할 수 있습니다. 한 문단까지 좁혀져도 차단되면 원문을 남깁니다.</div>
+              <div class="hint">차단된 묶음마다 남은 본문을 나눠 선택한 Gemini 모델로 번역합니다. 추가 호출에 요금이 발생할 수 있습니다. 보완을 켜면 끝까지 차단된 본문만 기기 또는 백그라운드 모델로 처리합니다.</div>
             </div>
             <div class="field api-key-field-local">
               <label>Gemini API 키 (줄바꿈으로 여러 개 입력 시 오류·429 발생하면 다음 키로 자동 전환) <span id="geminiKeyCount" style="color:var(--accent); font-weight:700;"></span></label>
@@ -609,7 +651,10 @@ html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
           <button type="button" id="closeHistoryBtn">닫기</button>
         </div>
       </div>
-      <label style="display:flex;align-items:center;gap:8px;padding:8px 16px;font-size:14px"><input type="checkbox" style="width:auto" id="pendingOnly">미번역 문단이 있는 회차만</label>
+      <div class="history-tools">
+        <input type="search" id="historySearch" placeholder="작품명, 제목, 회차 검색" aria-label="번역 기록 검색">
+        <div><label><input type="checkbox" id="pendingOnly"> 미번역만</label><span id="historyStats"></span></div>
+      </div>
       <div class="modal-body" id="historyList"></div>
     </div>
   </div>
@@ -859,10 +904,10 @@ html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
 
   <div class="toast" id="toast"></div>
 
-    <script src="./app-part1.js?v=v2027.01.02-5"></script>
-  <script src="./app-part2.js?v=v2027.01.02-5"></script>
-  <script src="./app-part3.js?v=v2027.01.02-5"></script>
-  <script src="./app-bg.js?v=v2027.01.02-5"></script>
+    <script src="./app-part1.js?v=v2027.01.02-6"></script>
+  <script src="./app-part2.js?v=v2027.01.02-6"></script>
+  <script src="./app-part3.js?v=v2027.01.02-6"></script>
+  <script src="./app-bg.js?v=v2027.01.02-6"></script>
 <script>
 (() => {
   const key = 'kakuyomu_design_v1';

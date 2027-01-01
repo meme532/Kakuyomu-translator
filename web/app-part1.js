@@ -356,7 +356,11 @@
       }
       return new Promise((resolve, reject) => {
         const reqId = `req_${bridgeSeq++}`;
-        pendingBridge[reqId] = { resolve, reject };
+        let timer;
+        if (action==="translateJapanese") {
+          timer=setTimeout(()=>{delete pendingBridge[reqId];reject(new Error("Apple 번역 응답 시간 초과"));},180000);
+        }
+        pendingBridge[reqId] = {resolve:x=>{clearTimeout(timer);resolve(x);},reject:x=>{clearTimeout(timer);reject(x);}};
         window.webkit.messageHandlers.kakuyomuBridge.postMessage({ id: reqId, action, ...data });
       });
     }
@@ -460,7 +464,45 @@ async function recoverGroups(rows, limit, request, valid, commit) {
       return 6;
     }
 
+    function appleAvailable() {
+      return typeof window!=="undefined" && !!window.kakuAppleTranslation && isNative;
+    }
+    function useOffline(mode) {
+      try {return localStorage.getItem("kaku_offline_"+mode)!=="off";} catch {return true;}
+    }
+    async function appleOnly(rows,save) {
+      if (!rows.length || !appleAvailable()) return;
+      let filled=0;
+      for(let start=0;start<rows.length;start+=12) {
+        if(currentAbort?.signal.aborted) break;
+        const part=rows.slice(start,start+12).filter(x=>x.text.trim() && x.text.length<=10000);
+        if(!part.length)continue;
+        setStatus("Apple 기기 번역 · "+(start+1)+"–"+(start+part.length)+" / "+rows.length+"문단");
+        let reply;
+        try {reply=await callBridge("translateJapanese",{texts:part.map(x=>x.text)});}
+        catch (err) { toast(err.message);return; }
+        if(currentAbort?.signal.aborted)break;
+        if(!Array.isArray(reply?.translations)||reply.translations.length!==part.length)continue;
+        const accepted=[];
+        part.forEach((row,k)=>{
+          const ko=reply.translations[k]?.trim();
+          if(ko && ko!==row.text.trim() && /[가-힣]/.test(ko) && !needsTranslationRetry(row.text,ko)) accepted.push([row,ko]);
+        });
+        if(accepted.length) save(accepted);
+        filled+=accepted.length;
+      }
+      toast("Apple 번역 · "+filled+"/"+rows.length+"문단 보완");
+    }
     async function recoverLocal(rows,sys,save) {
+      if (cfg.provider!=="gemini" || !rows.length) return;
+      const done=new Set();
+      await recoverWithGemini(rows,sys,accepted=>{
+        save(accepted);
+        for (const [row] of accepted) done.add(row.id);
+      });
+      if (useOffline("local")) await appleOnly(rows.filter(row=>!done.has(row.id)),save);
+    }
+    async function recoverWithGemini(rows,sys,save) {
       const limit=recoveryLimit("local");
       if (cfg.provider!=="gemini" || rows.length<2 || !limit) return;
       const model=cfg.geminiModel;
@@ -1111,6 +1153,7 @@ async function recoverGroups(rows, limit, request, valid, commit) {
         if (ep.url) batchState.results = batchState.results.map(x => isSameEpisodeUrl(x.url,ep.url) ? updated : x);
         wrap.querySelector(".para-ko").textContent = value;
         detail.remove();
+        updatePendingNavigator();
         renderBatchTocGrid();
         toast("번역 기록에 저장했습니다.");
       };
@@ -1118,6 +1161,22 @@ async function recoverGroups(rows, limit, request, valid, commit) {
       wrap.appendChild(detail);
     }
 
+    function updatePendingNavigator() {
+      const bar=document.getElementById("pendingNav");
+      const rows=Array.from(document.querySelectorAll("#readerContent .translation-repair"));
+      bar.hidden=!rows.length;
+      if(!rows.length)return;
+      let index=-1;
+      const label=bar.querySelector("span");
+      label.textContent="미번역 "+rows.length+"문단";
+      bar.querySelector("button").onclick=()=>{
+        index=(index+1)%rows.length;
+        const row=rows[index];
+        row.open=true;
+        label.textContent="미번역 "+(index+1)+" / "+rows.length;
+        row.scrollIntoView({block:"center"});
+      };
+    }
     function renderEpisode(ep) {
       currentEpisode = ep;
       const meta = document.getElementById("readerMeta");
@@ -1200,6 +1259,7 @@ async function recoverGroups(rows, limit, request, valid, commit) {
         box.appendChild(wrap);
       });
 
+      updatePendingNavigator();
       document.getElementById("prevEpBtn").disabled = !ep.prevUrl;
       document.getElementById("nextEpBtn").disabled = !ep.nextUrl;
       document.getElementById("retranslateBtn").disabled = false;

@@ -4,16 +4,21 @@
       btn.disabled = true;
       btn.textContent = "불러오는 중...";
       try {
-        const imported = [];
-        const totalEps = workRow.epFiles.length;
-        setBgLoadProgress(`번역본 불러오는 중... (0/${totalEps}화)`, 5);
-        for (let i = 0; i < totalEps; i++) {
-          const f = workRow.epFiles[i];
-          btn.textContent = `불러오는 중 (${i + 1}/${totalEps})`;
-          setBgLoadProgress(`번역본 불러오는 중... (${i + 1}/${totalEps}화 · ${f.name})`, ((i + 1) / totalEps) * 95);
-          const data = await bgGhFetch(`/contents/translations/${encodeURIComponent(workRow.id)}/${encodeURIComponent(f.name)}?ref=${encodeURIComponent(bgCfg.branch)}`);
-          const ep = JSON.parse(bgB64ToUtf8(data.content));
-          imported.push({
+        const totalEps=workRow.epFiles.length;
+        let done=0;
+        const source=new Map(cache.filter(c=>c.bgFileKey).map(c=>[c.bgFileKey,c]));
+        const imported=await mapLimited(workRow.epFiles,async f=>{
+          const bgFileKey=bgCacheKey(workRow,f);
+          const prev=f.sha && source.get(bgFileKey);
+          const ep=prev || await loadEpisodeFile(workRow,f);
+          done++;
+          btn.textContent="불러오는 중 "+done+"/"+totalEps;
+          setBgLoadProgress(btn.textContent,done/totalEps*95);
+          if(prev)return prev;
+          return {
+            bgFileKey,
+            offlineRows:ep.offlineRows||{},
+            manualRows:ep.manualRows||{},
             episodeIndex: ep.episodeIndex,
             url: ep.url,
             workTitle: ep.workTitle || workRow.id,
@@ -26,8 +31,8 @@
             parasOrig: Array.isArray(ep.parasOrig) ? ep.parasOrig : [],
             parasKo: Array.isArray(ep.parasKo) ? ep.parasKo : [],
             savedAt: Date.now()
-          });
-        }
+          };
+        });
         imported.sort((a, b) => (a.episodeIndex || 0) - (b.episodeIndex || 0));
         if (imported[0].workTitleKo) {
           applyLockedWorkTitle(imported[0].url, imported[0].workTitle, imported[0].workTitleKo);
@@ -36,16 +41,16 @@
           setLockedWorkStructure(imported[0].url, imported[0].workTitle, workRow.metaObj.workStructure);
         }
         const before = cache;
-        const next = cache.slice();
-        imported.forEach((it,i) => {
-          const idx = it.url ? next.findIndex(c => c.url && isSameEpisodeUrl(c.url,it.url)) : -1;
-          if (idx >= 0) {
-            imported[i] = protectTranslation(it,next[idx],true);
-            next.splice(idx,1);
+        const byUrl=new Map(before.filter(x=>x.url).map(x=>[normalizeEpUrl(x.url),x]));
+        const used=new Set();
+        imported.forEach((it,i)=>{
+          const previous=it.url?byUrl.get(normalizeEpUrl(it.url)):null;
+          if(previous) {
+            imported[i]=protectTranslation(it,previous,true);
+            used.add(previous);
           }
-          next.unshift(imported[i]);
         });
-        cache = next;
+        cache=[...imported.slice().reverse(),...before.filter(x=>!used.has(x))];
         if (!saveCache()) {
           cache = before;
           throw new Error("저장 공간 부족 · 기존 번역 기록을 유지했습니다.");
@@ -113,9 +118,7 @@
       }
       let hasActive = false;
       try {
-        hasActive = await bgLoadRuns();
-        if (!isAuto) setBgLoadProgress("저장된 번역본 확인 중...", 30);
-        await bgLoadWorks();
+        [hasActive] = await Promise.all([bgLoadRuns(),bgLoadWorks()]);
         if (!isAuto) setBgLoadProgress("새로고침 완료", 100, true);
       } finally {
         bgAutoRefreshing = false;

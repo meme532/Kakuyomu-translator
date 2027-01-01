@@ -258,6 +258,7 @@
       const directCookie = bgCfg.allowDirectCookie ? String(bgCfg.cookie || "").trim() : "";
       const settingsPayload = JSON.stringify({
         geminiRecoveryLimit: recoveryLimit("bg"),
+        offlineFallback: useOffline("bg"),
         provider,
         openaiBaseUrl: tCfg.openaiBaseUrl || "https://api.openai.com/v1",
         systemPrompt: tCfg.systemPrompt || DEFAULT_PROMPT,
