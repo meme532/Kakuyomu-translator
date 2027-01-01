@@ -3,6 +3,23 @@ import UIKit
 import WebKit
 
 final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKUIDelegate {
+    struct DeviceJob: Identifiable {
+        let id = UUID()
+        let request: String
+        let source: [String]
+    }
+    @Published var deviceJob: DeviceJob?
+
+    @MainActor func finishTranslation(_ job: DeviceJob, results: [String], error: String? = nil) {
+        guard deviceJob?.id == job.id else { return }
+        deviceJob = nil
+        if let error = error {
+            resolve(reqId: job.request, ok: false, payload: ["message": error])
+        } else {
+            resolve(reqId: job.request, ok: true, payload: ["translations": results])
+        }
+    }
+
     @Published var showLoginSheet = false
     weak var mainWebView: WKWebView?
 
@@ -18,6 +35,26 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
         }
 
         switch action {
+        case "translateJapanese":
+            guard message.frameInfo.isMainFrame, message.webView === mainWebView,
+                  let page = message.frameInfo.request.url,
+                  page.scheme == "https", page.host == AppConfig.webAppURL.host,
+                  page.path.hasPrefix("/Kakuyomu-translator/web/"),
+                  reqId.range(of: "^req_[0-9]+$", options: .regularExpression) != nil,
+                  let texts = body["texts"] as? [String], !texts.isEmpty,
+                  texts.count <= 20, texts.allSatisfy({ $0.utf8.count <= 32000 }) else {
+                return
+            }
+            guard #available(iOS 18.0, *) else {
+                resolve(reqId: reqId, ok: false, payload: ["message":"Apple 번역은 iOS 18 이상에서 지원됩니다."])
+                return
+            }
+            guard deviceJob == nil else {
+                resolve(reqId: reqId, ok: false, payload: ["message":"Apple 번역 진행 중"])
+                return
+            }
+            deviceJob = DeviceJob(request: reqId, source: texts)
+
         case "openLogin":
             pendingLoginReqId = reqId
             DispatchQueue.main.async {
@@ -630,6 +667,9 @@ struct MainWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = WKWebsiteDataStore.default()
+        if #available(iOS 18.0, *) {
+            config.userContentController.addUserScript(WKUserScript(source: "window.kakuAppleTranslation = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         config.userContentController.add(bridge, name: "kakuyomuBridge")
         config.allowsInlineMediaPlayback = true
 
