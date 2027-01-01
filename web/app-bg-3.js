@@ -256,7 +256,10 @@
       const lockedTitleKo = getLockedWorkTitle(workUrl, "") || "";
       const lockedStruct = (typeof getLockedWorkStructure === "function") ? (getLockedWorkStructure(workUrl, "") || null) : null;
       const directCookie = bgCfg.allowDirectCookie ? String(bgCfg.cookie || "").trim() : "";
+      const secondary = supplementSettings("bg");
       const settingsPayload = JSON.stringify({
+        supplement: provider === "gemini" && secondary.provider && secondary.model
+          ? {provider:secondary.provider,model:secondary.model} : null,
         provider,
         openaiBaseUrl: tCfg.openaiBaseUrl || "https://api.openai.com/v1",
         systemPrompt: tCfg.systemPrompt || DEFAULT_PROMPT,

@@ -660,9 +660,44 @@
       };
       return { ...defaults, ...(bgCfg.trans || {}) };
     }
+    function showSupplement(mode) {
+      const pref = supplementSettings(mode);
+      const pick = document.getElementById("suppProvider");
+      const model = document.getElementById("suppModel");
+      const key = document.getElementById("suppKey");
+      pick.value = pref.provider || "";
+      model.value = pref.model || "";
+      function refresh() {
+        const active = !!pick.value;
+        document.getElementById("suppFields").hidden = !active;
+        key.hidden = mode === "bg";
+        key.style.display = key.hidden ? "none" : "block";
+        key.value = "";
+        const label = document.getElementById("suppHint");
+        const secret = pick.value === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
+        label.textContent = mode === "bg" ? "비공개 번역 저장소의 GitHub Actions Secret에 " + secret + " 등록 필요" : "이 기기에만 키를 저장합니다. 앱의 API 키 동기화 대상에서 제외됩니다.";
+        try {
+          if (mode === "local" && active) key.value = localStorage.getItem("kaku_secondary_key_" + pick.value) || "";
+        } catch {}
+      }
+      function update() {
+        try {
+          if (mode === "local" && pick.value) {
+            const name = "kaku_secondary_key_" + pick.value;
+            if (key.value.trim()) localStorage.setItem(name,key.value.trim());
+            else localStorage.removeItem(name);
+          }
+          localStorage.setItem("kaku_supplement_" + mode,JSON.stringify({provider:pick.value,model:model.value.trim()}));
+        } catch { toast("보조 번역 설정을 저장하지 못했습니다."); }
+      }
+      pick.onchange = () => { model.value = ""; refresh(); update(); };
+      model.oninput = key.oninput = update;
+      refresh();
+    }
     function openSettings() {
       const isBgMode = window.__appEnvMode === "bg";
       const tCfg = isBgMode ? getBgTransCfg() : cfg;
+      showSupplement(isBgMode ? "bg" : "local");
       const banner = document.getElementById("settingsModeBanner");
       if (banner) banner.style.display = isBgMode ? "flex" : "none";
       document.querySelectorAll(".api-key-field-local").forEach(el => {
@@ -1047,6 +1082,12 @@
             nextRem.push(it);
           }
         });
+        if (held.includes("PROHIBITED_CONTENT")) {
+          const pending = remaining.filter(it => it.lineIdx >= it.target.headLines.length &&
+            it.target.outArr[it.lineIdx] === held);
+          const extra = await fillLocalRows(pending,currentAbort.signal);
+          for (const it of pending) if (extra.has(it.id)) it.target.outArr[it.lineIdx] = applyReplace(extra.get(it.id));
+        }
         remaining = nextRem;
         if (remaining.length > 0) await new Promise(r => setTimeout(r, 400));
       }
