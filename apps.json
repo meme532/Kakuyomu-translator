@@ -28,13 +28,13 @@
       },
       "versions": [
         {
-          "version": "1.0.60",
-          "buildVersion": "60",
-          "date": "2027-01-01T16:35:35Z",
-          "downloadURL": "https://github.com/meme532/Kakuyomu-translator/releases/download/v1.0.60/KakuyomuReader.ipa",
-          "size": 2340615,
+          "version": "1.0.61",
+          "buildVersion": "61",
+          "date": "2027-01-01T16:41:34Z",
+          "downloadURL": "https://github.com/meme532/Kakuyomu-translator/releases/download/v1.0.61/KakuyomuReader.ipa",
+          "size": 2340940,
           "minOSVersion": "16.0",
-          "localizedDescription": "자동 빌드 v1.0.60"
+          "localizedDescription": "자동 빌드 v1.0.61"
         }
       ]
     }
