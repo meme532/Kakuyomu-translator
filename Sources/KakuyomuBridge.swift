@@ -37,9 +37,9 @@ final class KakuyomuBridge: NSObject, ObservableObject, WKScriptMessageHandler, 
         switch action {
         case "translateJapanese":
             guard message.frameInfo.isMainFrame, message.webView === mainWebView,
-                  let page = message.frameInfo.request.url,
+                  let page = message.frameInfo.request.url ?? message.webView?.url,
                   page.scheme == "https", page.host == AppConfig.webAppURL.host,
-                  page.path.hasPrefix("/Kakuyomu-translator/web/"),
+                  (page.path == "/Kakuyomu-translator/web" || page.path.hasPrefix("/Kakuyomu-translator/web/")),
                   reqId.range(of: "^req_[0-9]+$", options: .regularExpression) != nil,
                   let texts = body["texts"] as? [String], !texts.isEmpty,
                   texts.count <= 20, texts.allSatisfy({ $0.utf8.count <= 32000 }) else {
