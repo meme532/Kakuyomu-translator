@@ -256,10 +256,8 @@
       const lockedTitleKo = getLockedWorkTitle(workUrl, "") || "";
       const lockedStruct = (typeof getLockedWorkStructure === "function") ? (getLockedWorkStructure(workUrl, "") || null) : null;
       const directCookie = bgCfg.allowDirectCookie ? String(bgCfg.cookie || "").trim() : "";
-      const secondary = supplementSettings("bg");
       const settingsPayload = JSON.stringify({
-        supplement: provider === "gemini" && secondary.provider && secondary.model
-          ? {provider:secondary.provider,model:secondary.model} : null,
+        geminiRecoveryLimit: recoveryLimit("bg"),
         provider,
         openaiBaseUrl: tCfg.openaiBaseUrl || "https://api.openai.com/v1",
         systemPrompt: tCfg.systemPrompt || DEFAULT_PROMPT,
@@ -273,7 +271,7 @@
         packShortEps: Boolean(document.getElementById("bgPackShortEps")?.checked),
         parallelConcurrency: Math.max(1, Math.min(4, parseInt(document.getElementById("bgParallelConcurrency")?.value || "3", 10) || 3)),
         retryKeyRounds: Math.max(1, Math.min(5, parseInt(document.getElementById("bgRetryKeyRounds")?.value || "1", 10) || 1)),
-        retryDeepSplit: document.getElementById("bgRetryDeepSplit")?.checked !== false,
+        recoverHeld: provider === "gemini" && Boolean(document.getElementById("bgRecoverHeld")?.checked),
         retryLowerThinking: document.getElementById("bgRetryLowerThinking")?.checked !== false,
         retrySwitchModel: document.getElementById("bgRetrySwitchModel")?.checked !== false,
         idleTimeoutSec: Math.max(60, Math.min(900, parseInt(document.getElementById("bgIdleTimeoutSec")?.value || localStorage.getItem("kakuyomu_bg_idle_timeout_sec") || "300", 10) || 300)),

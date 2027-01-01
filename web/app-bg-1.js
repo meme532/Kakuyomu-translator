@@ -1,5 +1,5 @@
     // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
-    const APP_WEB_VERSION = "v2027.01.02-4";
+    const APP_WEB_VERSION = "v2027.01.02-5";
     (function renderAppVersion() {
       const el = document.getElementById("appVersionBadge");
       if (el) el.textContent = APP_WEB_VERSION;
@@ -135,9 +135,11 @@
                 : "";
               const inputs = { ...savedRaw.inputs, api_keys: directKeys };
               const settings = JSON.parse(inputs.settings_json || "{}");
-              const secondary = supplementSettings("bg");
-              settings.supplement = prov === "gemini" && secondary.provider && secondary.model
-                ? {provider:secondary.provider,model:secondary.model} : null;
+              if ((settings.provider || "gemini") !== prov)
+                return toast("제공자가 바뀌었습니다. 현재 설정에서 번역 시작을 눌러 주세요.");
+              delete settings.supplement;
+              settings.recoverHeld = false;
+              settings.geminiRecoveryLimit = recoveryLimit("bg");
               inputs.settings_json = JSON.stringify(settings);
               await bgGhFetch(`/actions/workflows/translate.yml/dispatches`, {
                 method: "POST",
@@ -145,9 +147,7 @@
               });
               toast("최신 코드로 재시도를 시작했습니다! 완료된 회차는 건너뛰고 이어서 진행합니다.");
             } else {
-              if (!confirm("이전 실행의 보조 번역 설정과 요금이 그대로 적용될 수 있습니다. 현재 설정은 번역 시작으로 적용하세요. 이전 설정으로 계속할까요?")) return;
-              await bgGhFetch(`/actions/runs/${runId}/rerun`, { method: "POST" });
-              toast("이전 설정으로 재시도를 요청했습니다. (새 코드 적용은 '번역 시작'을 눌러주세요)");
+              return toast("이전 코드 실행을 방지하기 위해 현재 설정에서 번역 시작을 눌러 주세요.");
             }
             setBgLoadProgress("재시도 작업 시작 대기 중...", 10);
             setTimeout(() => bgRefreshAll(false), 2500);

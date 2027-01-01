@@ -660,44 +660,18 @@
       };
       return { ...defaults, ...(bgCfg.trans || {}) };
     }
-    function showSupplement(mode) {
-      const pref = supplementSettings(mode);
-      const pick = document.getElementById("suppProvider");
-      const model = document.getElementById("suppModel");
-      const key = document.getElementById("suppKey");
-      pick.value = pref.provider || "";
-      model.value = pref.model || "";
-      function refresh() {
-        const active = !!pick.value;
-        document.getElementById("suppFields").hidden = !active;
-        key.hidden = mode === "bg";
-        key.style.display = key.hidden ? "none" : "block";
-        key.value = "";
-        const label = document.getElementById("suppHint");
-        const secret = pick.value === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
-        label.textContent = mode === "bg" ? "비공개 번역 저장소의 GitHub Actions Secret에 " + secret + " 등록 필요" : "이 기기에만 키를 저장합니다. 앱의 API 키 동기화 대상에서 제외됩니다.";
-        try {
-          if (mode === "local" && active) key.value = localStorage.getItem("kaku_secondary_key_" + pick.value) || "";
-        } catch {}
-      }
-      function update() {
-        try {
-          if (mode === "local" && pick.value) {
-            const name = "kaku_secondary_key_" + pick.value;
-            if (key.value.trim()) localStorage.setItem(name,key.value.trim());
-            else localStorage.removeItem(name);
-          }
-          localStorage.setItem("kaku_supplement_" + mode,JSON.stringify({provider:pick.value,model:model.value.trim()}));
-        } catch { toast("보조 번역 설정을 저장하지 못했습니다."); }
-      }
-      pick.onchange = () => { model.value = ""; refresh(); update(); };
-      model.oninput = key.oninput = update;
-      refresh();
+    function showRecovery(mode) {
+      const select=document.getElementById("recoveryLimit");
+      select.value=String(recoveryLimit(mode));
+      select.onchange=()=>{
+        try { localStorage.setItem("kaku_recovery_v1_"+mode,select.value); }
+        catch { select.value=String(recoveryLimit(mode)); toast("복구 설정 저장 실패"); }
+      };
     }
     function openSettings() {
       const isBgMode = window.__appEnvMode === "bg";
       const tCfg = isBgMode ? getBgTransCfg() : cfg;
-      showSupplement(isBgMode ? "bg" : "local");
+      showRecovery(isBgMode ? "bg" : "local");
       const banner = document.getElementById("settingsModeBanner");
       if (banner) banner.style.display = isBgMode ? "flex" : "none";
       document.querySelectorAll(".api-key-field-local").forEach(el => {
@@ -967,6 +941,48 @@
           renderHistory();
         });
         row.appendChild(info);
+        const heldRows = (item.parasOrig || []).map((text,id)=>({text,id})).filter(x=>
+          x.text?.trim() && /^\[API 차단[^\]]*PROHIBITED_CONTENT/i.test(item.parasKo?.[x.id] || ""));
+        if (heldRows.length && cfg.provider==="gemini") {
+          const recover=document.createElement("button");
+          recover.type="button";
+          recover.textContent="복구";
+          recover.onclick=async()=>{
+            if (currentAbort || batchState.running) return toast("진행 중인 번역을 먼저 마쳐 주세요.");
+            if (!confirm("로컬 Gemini로 보류된 "+heldRows.length+"문단만 번역할까요? 추가 호출 요금이 발생할 수 있습니다.")) return;
+            recover.disabled=true;
+            const controller=new AbortController();
+            currentAbort=controller;
+            try {
+              const lines=heldRows.map(x=>x.text);
+              const saved=new Set();
+              const merge=arr=>{
+                const pos=cache.indexOf(item);
+                if (pos<0) return;
+                const next=item.parasKo.slice();
+                const added=[];
+                heldRows.forEach((row,k)=>{
+                  if (!translatedRow(next[row.id]) && translatedRow(arr[k])) {
+                    next[row.id]=arr[k]; added.push(row.id);
+                  }
+                });
+                if (!added.length) return;
+                const old={...item};
+                Object.assign(item,{parasKo:next,savedAtMs:Date.now(),savedAt:new Date().toLocaleString("ko-KR")});
+                if (!saveCache()) { Object.assign(item,old); throw new Error("저장 실패 · 기존 기록 유지"); }
+                added.forEach(id=>saved.add(id));
+                if (item.url) batchState.results=batchState.results.map(x=>isSameEpisodeUrl(x.url,item.url) ? protectTranslation(item,x,true) : x);
+              };
+              merge(await translateLines(lines,merge));
+              toast("복구 완료 "+saved.size+"/"+lines.length+"문단");
+            } catch(err) { toast(err.message); }
+            finally {
+              if (currentAbort===controller) currentAbort=null;
+              setProgress(null);renderHistory();renderBatchTocGrid();
+            }
+          };
+          row.appendChild(recover);
+        }
         row.appendChild(del);
         box.appendChild(row);
       });
@@ -1085,8 +1101,12 @@
         if (held.includes("PROHIBITED_CONTENT")) {
           const pending = remaining.filter(it => it.lineIdx >= it.target.headLines.length &&
             it.target.outArr[it.lineIdx] === held);
-          const extra = await fillLocalRows(pending,currentAbort.signal);
-          for (const it of pending) if (extra.has(it.id)) it.target.outArr[it.lineIdx] = applyReplace(extra.get(it.id));
+          await recoverLocal(pending,sys,accepted=>{
+            for (const [it,ko] of accepted) {
+              const value=applyReplace(ko);
+              if (value.trim()) it.target.outArr[it.lineIdx]=value;
+            }
+          });
         }
         remaining = nextRem;
         if (remaining.length > 0) await new Promise(r => setTimeout(r, 400));

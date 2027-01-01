@@ -34,8 +34,8 @@
     </div>
     <div style="display:flex; flex-direction:column; gap:4px; color:var(--text-muted);">
       <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-        <input type="checkbox" id="bgRetryDeepSplit" disabled hidden style="display:none" />
-        <span>차단 시 완료 문단 보존 · 남은 요청 보류 후 계속</span>
+        <input type="checkbox" id="bgRecoverHeld" style="width:auto;" />
+        <span>선택 범위의 기존 Gemini 차단 문단도 다시 번역 (추가 호출)</span>
       </label>
       <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
         <input type="checkbox" id="bgRetryLowerThinking" checked style="width:auto;" />
