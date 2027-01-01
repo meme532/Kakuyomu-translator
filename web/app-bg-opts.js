@@ -34,8 +34,8 @@
     </div>
     <div style="display:flex; flex-direction:column; gap:4px; color:var(--text-muted);">
       <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-        <input type="checkbox" id="bgRetryDeepSplit" checked style="width:auto;" />
-        <span>차단 시 문장 단위까지 재귀 분할 재시도</span>
+        <input type="checkbox" id="bgRetryDeepSplit" disabled hidden style="display:none" />
+        <span>차단 시 완료 문단 보존 · 남은 요청 보류 후 계속</span>
       </label>
       <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
         <input type="checkbox" id="bgRetryLowerThinking" checked style="width:auto;" />

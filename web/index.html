@@ -9,7 +9,14 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Serif+KR:wght@400;600&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=v2027.01.02-2" />
+  <link rel="stylesheet" href="./styles.css?v=v2027.01.02-3" />
+<style>
+.translation-repair{border:1px solid var(--border);background:var(--bg-subtle);border-radius:12px;padding:12px;font-size:15px;white-space:normal}
+.translation-repair summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.translation-repair p{white-space:pre-wrap;user-select:text;-webkit-user-select:text}
+.translation-repair textarea{font-size:16px;display:block;margin:10px 0}
+@media print{.translation-repair{display:none}}
+</style>
 <style media="screen">
 html[data-design="new"]:not([data-theme=dark]):not([data-theme=sepia]){--bg-app:#f2f4fb;--bg-subtle:#ebeff9;--text-main:#192440;--text-muted:#596682;--border:#dbe1ef;--accent:#4654b3;--accent-hover:#354299;--accent-soft:#e7eaff}
 html[data-design="new"][data-theme=dark]{--bg-app:#111526;--bg-surface:#1b2135;--bg-subtle:#252d46;--text-main:#e6eaff;--text-muted:#aab4d2;--border:#343d59;--accent:#adb9ff;--accent-soft:#303b67;--accent-hover:#c0c9ff}
@@ -38,7 +45,7 @@ html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
     <header class="topbar">
       <div class="brand" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>웹소설 번역기</span>
-        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2027.01.02-2</span>
+        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2027.01.02-3</span>
         <span id="envBadge" class="badge">웹 모드</span>
         <div id="envModeToggle" style="display:inline-flex; align-items:center; background:var(--surface-2, #EEF2EF); border:1px solid var(--border); border-radius:999px; padding:2px; gap:2px;">
           <button type="button" data-env-mode="local" class="env-mode-btn active" style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; border:0; background:var(--accent, #3D6B56); color:#fff; cursor:pointer;">로컬</button>
@@ -592,6 +599,7 @@ html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
           <button type="button" id="closeHistoryBtn">닫기</button>
         </div>
       </div>
+      <label style="display:flex;align-items:center;gap:8px;padding:8px 16px;font-size:14px"><input type="checkbox" style="width:auto" id="pendingOnly">미번역 문단이 있는 회차만</label>
       <div class="modal-body" id="historyList"></div>
     </div>
   </div>
@@ -841,10 +849,10 @@ html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
 
   <div class="toast" id="toast"></div>
 
-    <script src="./app-part1.js?v=v2027.01.02-2"></script>
-  <script src="./app-part2.js?v=v2027.01.02-2"></script>
-  <script src="./app-part3.js?v=v2027.01.02-2"></script>
-  <script src="./app-bg.js?v=v2027.01.02-2"></script>
+    <script src="./app-part1.js?v=v2027.01.02-3"></script>
+  <script src="./app-part2.js?v=v2027.01.02-3"></script>
+  <script src="./app-part3.js?v=v2027.01.02-3"></script>
+  <script src="./app-bg.js?v=v2027.01.02-3"></script>
 <script>
 (() => {
   const key = 'kakuyomu_design_v1';

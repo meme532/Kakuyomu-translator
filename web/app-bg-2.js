@@ -35,12 +35,21 @@
         if (workRow.metaObj?.workStructure && typeof setLockedWorkStructure === "function") {
           setLockedWorkStructure(imported[0].url, imported[0].workTitle, workRow.metaObj.workStructure);
         }
-        imported.forEach(it => {
-          const k = it.url ? normalizeEpUrl(it.url) : "";
-          if (k) cache = cache.filter(c => !(c.url && normalizeEpUrl(c.url) === k));
-          cache.unshift(it);
+        const before = cache;
+        const next = cache.slice();
+        imported.forEach((it,i) => {
+          const idx = it.url ? next.findIndex(c => c.url && isSameEpisodeUrl(c.url,it.url)) : -1;
+          if (idx >= 0) {
+            imported[i] = protectTranslation(it,next[idx],true);
+            next.splice(idx,1);
+          }
+          next.unshift(imported[i]);
         });
-        saveCache();
+        cache = next;
+        if (!saveCache()) {
+          cache = before;
+          throw new Error("저장 공간 부족 · 기존 번역 기록을 유지했습니다.");
+        }
 
         batchState.workTitle = imported[0].workTitle || workRow.id;
         batchState.workTitleKo = imported[0].workTitleKo || getLockedWorkTitle(imported[0].url, batchState.workTitle) || "";

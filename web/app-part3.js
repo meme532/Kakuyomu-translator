@@ -369,7 +369,7 @@
         if (seen.has(k)) return;
         seen.add(k);
         const origCnt = Array.isArray(item.parasOrig) ? item.parasOrig.filter(t => (t || "").trim()).length : 0;
-        const koCnt = Array.isArray(item.parasKo) ? item.parasKo.filter((t, i) => (item.parasOrig?.[i] || "").trim() && (t || "").trim()).length : 0;
+        const koCnt = Array.isArray(item.parasKo) ? item.parasKo.filter((t, i) => (item.parasOrig?.[i] || "").trim() && translatedRow(t)).length : 0;
         const isZeroDone = origCnt > 0 && koCnt === 0;
         list.push({
           ...item,
@@ -425,7 +425,7 @@
           updateExpSummary();
         });
         const oCnt = Array.isArray(it.parasOrig) ? it.parasOrig.filter(t => (t || "").trim()).length : 0;
-        const kCnt = Array.isArray(it.parasKo) ? it.parasKo.filter((t, i) => (it.parasOrig?.[i] || "").trim() && (t || "").trim()).length : 0;
+        const kCnt = Array.isArray(it.parasKo) ? it.parasKo.filter((t, i) => (it.parasOrig?.[i] || "").trim() && translatedRow(t)).length : 0;
         const status = oCnt > 0 && kCnt < oCnt ? `(${kCnt}/${oCnt})` : "완료";
         const span = document.createElement("span");
         span.textContent = `${it.episodeIndex || 1}화 ${status}`;

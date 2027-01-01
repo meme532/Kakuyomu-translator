@@ -138,7 +138,12 @@
       const key = episode ? "ep:" + episode[1] :
         (url ? normalizeEpUrl(url) : item.key || item.id || JSON.stringify(item));
       const prev = map.get(key);
-      if (!prev || cacheTime(item) > cacheTime(prev)) map.set(key, item);
+      if (!prev) map.set(key, item);
+      else if (Array.isArray(item.parasOrig) && Array.isArray(prev.parasOrig) &&
+               JSON.stringify(item.parasOrig) === JSON.stringify(prev.parasOrig)) {
+        map.set(key, cacheTime(item) > cacheTime(prev)
+          ? protectTranslation(item,prev) : protectTranslation(prev,item));
+      } else if (!prev.parasOrig?.length && cacheTime(item) > cacheTime(prev)) map.set(key,item);
     }
     return [...map.values()].sort((a, b) => cacheTime(b) - cacheTime(a));
   }

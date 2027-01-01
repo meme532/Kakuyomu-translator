@@ -486,9 +486,9 @@
         renderEpisode(item);
         renderBatchTocGrid();
         const oCnt = Array.isArray(item.parasOrig) ? item.parasOrig.filter(t => (t || "").trim()).length : 0;
-        const kCnt = Array.isArray(item.parasKo) ? item.parasKo.filter((t, i) => (item.parasOrig?.[i] || "").trim() && (t || "").trim()).length : 0;
+        const kCnt = Array.isArray(item.parasKo) ? item.parasKo.filter((t, i) => (item.parasOrig?.[i] || "").trim() && translatedRow(t)).length : 0;
         if (oCnt > 0 && kCnt < oCnt) {
-          setStatus(`부분 완료 (${kCnt}/${oCnt}문단 · 남은 부분은 '다시 번역' 또는 다른 모델로 재시도)`);
+          setStatus(`부분 완료 (${kCnt}/${oCnt}문단 · 원문 보기 · 직접 번역 가능)`);
         } else {
           setStatus("번역 완료");
         }
@@ -537,9 +537,9 @@
           prevUrl: "",
           nextUrl: ""
         };
-        renderEpisode(item);
         saveToCache(item);
-        setStatus("번역 완료");
+        renderEpisode(item);
+        setStatus(missingRows(item) ? "미번역 " + missingRows(item) + "문단 · 원문 보기 가능" : "번역 완료");
       } catch (err) {
         setProgress(null);
         setStatus(`오류: ${err.message}`);
@@ -594,11 +594,11 @@
       const hit = findSavedEpisode(url);
       if (hit) {
         const total = Array.isArray(hit.parasOrig) ? hit.parasOrig.filter(t => (t || "").trim()).length : 0;
-        const done = Array.isArray(hit.parasKo) ? hit.parasKo.filter((t, i) => (hit.parasOrig?.[i] || "").trim() && (t || "").trim()).length : 0;
+        const done = Array.isArray(hit.parasKo) ? hit.parasKo.filter((t, i) => (hit.parasOrig?.[i] || "").trim() && translatedRow(t)).length : 0;
         renderEpisode({ ...hit, ...metaOverride });
         document.getElementById("urlInput").value = hit.url || url;
         if (total > 0 && done < total) {
-          setStatus(`저장된 부분 번역 열기 (${done}/${total}문단 완료 · 이어서 번역하려면 '다시 번역' 클릭)`);
+          setStatus(`저장된 부분 번역 열기 (${done}/${total}문단 완료 · 원문 보기 · 직접 번역 가능)`);
         } else {
           setStatus("저장된 번역 열기 (다시 번역하려면 '다시 번역' 클릭)");
         }
@@ -878,6 +878,7 @@
     })();
 
     /* 기록 모달 */
+    document.getElementById("pendingOnly").addEventListener("change",renderHistory);
     function renderHistory() {
       const box = document.getElementById("historyList");
       box.innerHTML = "";
@@ -885,14 +886,20 @@
         box.innerHTML = '<div class="empty-state">저장된 번역 기록이 없습니다.</div>';
         return;
       }
+      const only = document.getElementById("pendingOnly").checked;
+      if (only && !cache.some(missingRows)) {
+        box.textContent = "미번역 문단이 없습니다.";
+        return;
+      }
       cache.forEach((item, idx) => {
+        if (only && !missingRows(item)) return;
         const row = document.createElement("div");
         row.className = "history-item";
         const info = document.createElement("div");
         info.className = "history-info";
         info.innerHTML = `<div class="history-title"></div><div class="history-sub"></div>`;
         const origCnt = Array.isArray(item.parasOrig) ? item.parasOrig.filter(t => (t || "").trim()).length : 0;
-        const koCnt = Array.isArray(item.parasKo) ? item.parasKo.filter((t, i) => (item.parasOrig?.[i] || "").trim() && (t || "").trim()).length : 0;
+        const koCnt = Array.isArray(item.parasKo) ? item.parasKo.filter((t, i) => (item.parasOrig?.[i] || "").trim() && translatedRow(t)).length : 0;
         const epMatch = String(item.url || "").match(/\/episodes\/(\d+)/i);
         const epNumLabel = item.episodeIndex ? `${item.episodeIndex}화 · ` : "";
         const statusLabel = origCnt > 0 ? (koCnt >= origCnt ? "완료" : `부분 ${koCnt}/${origCnt}`) : "저장됨";
@@ -1005,12 +1012,11 @@
           const t = String(line || "").trim();
           if (!t) return;
           const prev = b.existingOut && b.existingOut[li];
-          if (prev && !prev.startsWith("[번역 중단") && !prev.startsWith("[API 차단") && !isUntranslatedJapanese(t, prev)) return;
+          if (prev && !prev.startsWith("[번역 중단") && !isUntranslatedJapanese(t, prev)) return;
           tagged.push({ id: tagged.length, text: t, target: b, lineIdx: li });
         });
         b.outArr = (b.existingOut && b.existingOut.length === b.allLines.length) ? b.existingOut.slice() : b.allLines.map(() => "");
       }
-      if (!tagged.length) return;
       const sys = translationInstructions();
       if (!currentAbort) currentAbort = new AbortController();
       let remaining = tagged.slice();
@@ -1020,13 +1026,23 @@
         }
         setStatus(`${startLabel} 묶음 번역 중 (${tagged.length - remaining.length}/${tagged.length}문단 · ${pass}패스)`);
         const prompt = remaining.map(it => `[${it.id}] ${it.text}`).join("\n");
-        const raw = await callAI(sys, prompt);
+        let raw = "", held = "";
+        try {
+          const reply = await callAIStream(sys, prompt, text => { raw = text.slice(0,text.lastIndexOf("\n")+1); });
+          if (!reply.finishReason || reply.finishReason === "STOP") raw = reply.text;
+          else if (reply.finishReason === "MAX_TOKENS") held = "[번역 중단: 출력 길이 제한]";
+        } catch (err) {
+          held = deferredReason(err);
+          if (!held || err.name === "AbortError") throw err;
+        }
         const parsed = parseTaggedOutput(raw, remaining.map(it => it.id));
         const nextRem = [];
         remaining.forEach((it, idx) => {
           const ko = (parsed[idx] || "").trim();
           if (ko && !needsTranslationRetry(it.text, ko)) {
             it.target.outArr[it.lineIdx] = applyReplace(ko);
+          } else if (held) {
+            it.target.outArr[it.lineIdx] = held;
           } else {
             nextRem.push(it);
           }
@@ -1035,20 +1051,20 @@
         if (remaining.length > 0) await new Promise(r => setTimeout(r, 400));
       }
       for (const b of packItems) {
-        if (b.workIdx >= 0 && b.outArr[b.workIdx] && !b.outArr[b.workIdx].startsWith("[API 차단")) {
+        if (b.workIdx >= 0 && b.outArr[b.workIdx] && translatedRow(b.outArr[b.workIdx])) {
           const cleanKo = b.outArr[b.workIdx].trim();
           if (b.workKey) workTitleCache[b.workKey] = cleanKo;
           if (b.workTitle) workTitleCache[b.workTitle] = cleanKo;
           saveWorkTitles();
         }
         const finalWorkTitleKo = (b.workKey && workTitleCache[b.workKey]) || workTitleCache[b.workTitle] || b.cachedWt || b.workTitle;
-        const finalTitleKo = b.titleIdx >= 0 ? (b.outArr[b.titleIdx] || b.epTitleOrig) : (b.epTitleSameAsWork ? finalWorkTitleKo : b.epTitleOrig);
+        const finalTitleKo = b.titleIdx >= 0 ? (translatedRow(b.outArr[b.titleIdx]) ? b.outArr[b.titleIdx] : b.epTitleOrig) : (b.epTitleSameAsWork ? finalWorkTitleKo : b.epTitleOrig);
         b.finalItem = {
           url: b.ep.url || b.meta.url,
           workTitle: b.workTitle,
           workTitleKo: finalWorkTitleKo,
           chapterTitle: b.chTitle,
-          chapterTitleKo: b.chapIdx >= 0 ? (b.outArr[b.chapIdx] || b.chTitle) : "",
+          chapterTitleKo: b.chapIdx >= 0 ? (translatedRow(b.outArr[b.chapIdx]) ? b.outArr[b.chapIdx] : b.chTitle) : "",
           chapterIndex: b.meta.chapterIndex || 0,
           episodeIndex: b.globalNum,
           isFirstInChapter: b.isFirst,
@@ -1228,7 +1244,7 @@
           setProgress((i + 1) / queue.length);
         }
         const skipNote = skippedCount > 0 ? ` · ${skippedCount}화 차단 건너뜀` : "";
-        setStatus(batchState.stopRequested ? `일괄 번역 중단됨 (${batchState.results.length}화 저장${skipNote})` : `일괄 번역 완료 (${batchState.results.length}화${skipNote})`);
+        setStatus(batchState.stopRequested ? `일괄 번역 중단됨 (${batchState.results.length}화 저장${skipNote})` : `저장 ${batchState.results.length}화 · 미번역 포함 ${batchState.results.filter(missingRows).length}화${skipNote}`);
       } catch (err) {
         setStatus(`일괄 번역 오류: ${err.message}`);
         toast(err.message);
