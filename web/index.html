@@ -9,7 +9,28 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Serif+KR:wght@400;600&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=v2027.01.02-1" />
+  <link rel="stylesheet" href="./styles.css?v=v2027.01.02-2" />
+<style media="screen">
+html[data-design="new"]:not([data-theme=dark]):not([data-theme=sepia]){--bg-app:#f2f4fb;--bg-subtle:#ebeff9;--text-main:#192440;--text-muted:#596682;--border:#dbe1ef;--accent:#4654b3;--accent-hover:#354299;--accent-soft:#e7eaff}
+html[data-design="new"][data-theme=dark]{--bg-app:#111526;--bg-surface:#1b2135;--bg-subtle:#252d46;--text-main:#e6eaff;--text-muted:#aab4d2;--border:#343d59;--accent:#adb9ff;--accent-soft:#303b67;--accent-hover:#c0c9ff}
+html[data-design="new"] .topbar{flex-wrap:wrap;box-shadow:0 2px 14px #16204608}
+html[data-design="new"] .brand>span:first-child{letter-spacing:-.045em;font-weight:800}
+html[data-design="new"] .brand>span:first-child:before{content:"";display:inline-block;width:13px;height:16px;background:var(--accent);clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%);margin-right:7px;vertical-align:-2px}
+html[data-design="new"] .topbar-actions{max-width:100%;overflow-x:auto;scrollbar-width:none}
+html[data-design="new"] .topbar-actions button{white-space:nowrap;min-height:34px;border-radius:10px}
+html[data-design="new"] #settingsBtn{order:-1}
+html[data-design="new"] .input-card,html[data-design="new"] .reader-card,html[data-design="new"] .modal-sheet{box-shadow:0 6px 22px #1e305009;border-radius:20px}
+html[data-design="new"] .input-card{background:linear-gradient(135deg,var(--bg-surface) 65%,var(--accent-soft))}
+html[data-design="new"] .mode-tabs{border-radius:13px;padding:4px;background:var(--bg-subtle)}
+html[data-design="new"] .mode-tab{border-radius:10px;min-height:36px}
+html[data-design="new"] .mode-tab.active{background:var(--bg-surface);color:var(--accent);box-shadow:0 2px 5px #1a22521a;font-weight:700}
+html[data-design="new"] .reader-meta{color:var(--accent);font-weight:600}
+html[data-design="new"] .reader-title{letter-spacing:-.04em;padding-bottom:20px;border-bottom:1px solid var(--border);margin-bottom:24px;line-height:1.45}
+html[data-design="new"] .history-item{background:var(--bg-surface);border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:13px;margin-bottom:9px;padding:14px}
+html[data-design="new"] .bottombar{box-shadow:0 -4px 18px #1b254309}
+html[data-design="new"][data-theme=dark] .btn-primary{color:#111526}
+@media(max-width:600px){html[data-design="new"] .input-card{padding:12px}.input-row{flex-wrap:wrap}.input-row input{flex-basis:100%}.reader-card{border-radius:14px}.brand{row-gap:5px!important}}
+</style>
 </head>
 <body>
   <div class="app-shell">
@@ -17,7 +38,7 @@
     <header class="topbar">
       <div class="brand" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>웹소설 번역기</span>
-        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2027.01.02-1</span>
+        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2027.01.02-2</span>
         <span id="envBadge" class="badge">웹 모드</span>
         <div id="envModeToggle" style="display:inline-flex; align-items:center; background:var(--surface-2, #EEF2EF); border:1px solid var(--border); border-radius:999px; padding:2px; gap:2px;">
           <button type="button" data-env-mode="local" class="env-mode-btn active" style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; border:0; background:var(--accent, #3D6B56); color:#fff; cursor:pointer;">로컬</button>
@@ -221,7 +242,7 @@
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal-sheet">
       <div class="modal-header">
-        <span class="modal-title">설정</span>
+        <span class="modal-title">설정</span><button type="button" id="design-switch" class="btn" style="color:var(--accent);background:var(--accent-soft);border:0;border-radius:10px;font-size:13px;font-weight:600;min-height:36px;padding:7px 12px">기존 UI로</button><small role="status" id="design-notice"></small>
         <button type="button" id="closeSettingsBtn">닫기</button>
       </div>
       <div id="settingsModeBanner" style="display:none; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:var(--accent-soft, #EDF3EF); border:1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); border-radius:10px; padding:7px 11px; margin-bottom:8px; font-size:12px;">
@@ -354,6 +375,8 @@
         <!-- 프롬프트 탭 -->
         <div class="tab-pane" data-pane="prompt" style="display:none;">
           <div class="field">
+            <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="context-mode" checked style="width:auto">로컬 번역 문맥 이어가기</label>
+            <p class="hint">이번 번역에서 생성된 앞 문단을 최대 3개까지 같은 번역 API에 참고용으로 보냅니다. 입력 토큰이 늘 수 있습니다. 이 기기에 즉시 적용됩니다.</p>
             <label>시스템 프롬프트</label>
             <textarea id="systemPrompt" rows="7"></textarea>
           </div>
@@ -818,9 +841,36 @@
 
   <div class="toast" id="toast"></div>
 
-    <script src="./app-part1.js?v=v2027.01.02-1"></script>
-  <script src="./app-part2.js?v=v2027.01.02-1"></script>
-  <script src="./app-part3.js?v=v2027.01.02-1"></script>
-  <script src="./app-bg.js?v=v2027.01.02-1"></script>
+    <script src="./app-part1.js?v=v2027.01.02-2"></script>
+  <script src="./app-part2.js?v=v2027.01.02-2"></script>
+  <script src="./app-part3.js?v=v2027.01.02-2"></script>
+  <script src="./app-bg.js?v=v2027.01.02-2"></script>
+<script>
+(() => {
+  const key = 'kakuyomu_design_v1';
+  const button = document.getElementById('design-switch');
+  const notice = document.getElementById('design-notice');
+  function read(k) { try { return localStorage.getItem(k); } catch { return null; } }
+  function write(k,v) {
+    try { localStorage.setItem(k,v); notice.textContent = ''; }
+    catch { notice.textContent = '이번 실행에만 적용됨'; }
+  }
+  function apply(mode) {
+    document.documentElement.dataset.design = mode;
+    button.textContent = mode === 'new' ? '기존 UI로' : '잉크 UI로';
+  }
+  apply(read(key) === 'classic' ? 'classic' : 'new');
+  button.addEventListener('click', () => {
+    const next = document.documentElement.dataset.design === 'new' ? 'classic' : 'new';
+    apply(next);
+    write(key,next);
+  });
+  const ctx = document.getElementById('context-mode');
+  if (ctx) {
+    ctx.checked = read('kakuyomu_context_v1') !== 'off';
+    ctx.addEventListener('change', () => write('kakuyomu_context_v1',ctx.checked ? 'on' : 'off'));
+  }
+})();
+</script>
 </body>
 </html>

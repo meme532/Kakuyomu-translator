@@ -1,6 +1,6 @@
 // In-app update notification banner for auto-translated favorite works (reads sync/updates.json)
 (function initAutoUpdateAlerts() {
-  const APP_WEB_VERSION = "v2027.01.02-1";
+  const APP_WEB_VERSION = "v2027.01.02-2";
   const verEl = document.getElementById("appVersionBadge");
   if (verEl) verEl.textContent = APP_WEB_VERSION;
 

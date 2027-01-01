@@ -1011,7 +1011,7 @@
         b.outArr = (b.existingOut && b.existingOut.length === b.allLines.length) ? b.existingOut.slice() : b.allLines.map(() => "");
       }
       if (!tagged.length) return;
-      const sys = buildSystemPrompt();
+      const sys = translationInstructions();
       if (!currentAbort) currentAbort = new AbortController();
       let remaining = tagged.slice();
       for (let pass = 1; pass <= 4 && remaining.length > 0; pass++) {
@@ -1025,7 +1025,7 @@
         const nextRem = [];
         remaining.forEach((it, idx) => {
           const ko = (parsed[idx] || "").trim();
-          if (ko && !isUntranslatedJapanese(it.text, ko)) {
+          if (ko && !needsTranslationRetry(it.text, ko)) {
             it.target.outArr[it.lineIdx] = applyReplace(ko);
           } else {
             nextRem.push(it);

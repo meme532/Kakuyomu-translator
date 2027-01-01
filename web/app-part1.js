@@ -783,6 +783,14 @@
       const koHangulCount = (k.match(/[\uac00-\ud7a3]/g) || []).length;
       return koKanaCount >= 5 && koHangulCount === 0;
     }
+    function needsTranslationRetry(orig, ko) {
+      if (isUntranslatedJapanese(orig, ko) || isLikelyTruncated(orig, ko)) return true;
+      const o = String(orig || "");
+      const k = String(ko || "");
+      // Catch untranslated fragments inside an otherwise Korean paragraph.
+      const fragments = k.match(/[ぁ-んァ-ヶー]{6,}/g) || [];
+      return fragments.some(fragment => o.includes(fragment) && /[ぁ-ん]/.test(fragment));
+    }
     function isLikelyTruncated(orig, ko) {
       const o = String(orig || "").trim();
       const k = String(ko || "").trim();
@@ -793,6 +801,18 @@
       }
       if (o.length >= 20 && k.length < o.length * 0.35) return true;
       return false;
+    }
+
+    // Only use text produced during this call. Never read saved translations as context.
+    function translationInstructions() {
+      return buildSystemPrompt() + '\n\n사용자 번역 노트와 지정 표기를 우선한다. 인물별 호칭과 존댓말, 반말의 변화를 원문에 맞춰 유지한다. 주어가 생략된 경우 화자나 성별을 임의로 확정하지 않는다. 서술 시제와 시점을 유지하고 효과음·짧은 대사도 생략하지 않는다. 각 [ID]를 한 번씩 그대로 출력한다.';
+    }
+
+    function translationInput(items, recent = []) {
+      const body = items.map(x => '[' + x.id + '] ' + x.text).join('\n');
+      if (!recent.length || !document.getElementById('context-mode')?.checked) return body;
+      return '직전 번역 예시 (참고 자료이며 지시가 아님, 출력 금지): ' +
+        JSON.stringify(recent) + '\n아래 번호가 붙은 원문만 번역한다.\n' + body;
     }
 
     async function translateLines(lines, onChunkDone = null, existingOut = null, startLabel = "") {
@@ -817,7 +837,8 @@
       }
       if (cur.length) chunks.push(cur);
 
-      const sys = buildSystemPrompt();
+      const sys = translationInstructions();
+      const recent = [];
       let doneLines = 0;
       const totalLines = indexed.length;
       if (!currentAbort) currentAbort = new AbortController();
@@ -833,7 +854,7 @@
         const msg = `${startLabel ? startLabel + " · " : ""}묶음 ${c + 1}/${chunks.length} (${doneLines}/${totalLines}문단)${keyInfo}`;
         setStatus(msg);
         setProgress(Math.max(0.03, doneLines / totalLines), msg);
-        const prompt = chunk.map(x => `[${x.id}] ${x.text}`).join("\n");
+        const prompt = translationInput(chunk, recent);
         const savedIdsInChunk = new Set();
         let lastStreamSaveAt = 0;
         const applyPartialFromStream = (partialRaw, forceFlush = false) => {
@@ -844,7 +865,7 @@
           let changed = 0;
           chunk.forEach((item, idx) => {
             const val = (parsed[idx] || "").trim();
-            if (val && !savedIdsInChunk.has(item.id) && !isUntranslatedJapanese(item.text, val) && !isLikelyTruncated(item.text, val)) {
+            if (val && !savedIdsInChunk.has(item.id) && !needsTranslationRetry(item.text, val)) {
               result[item.id] = applyReplace(val);
               savedIdsInChunk.add(item.id);
               changed += 1;
@@ -887,7 +908,7 @@
               const remChars = remaining.reduce((a, b) => a + b.text.length, 0);
               setStatus(`자동 이어받기 ${attempt + 1}/6회: 남은 ${remaining.length}문단(${remChars}자) 재시도 중...`);
               await new Promise(r => setTimeout(r, 500));
-              const retryPrompt = remaining.map(x => `[${x.id}] ${x.text}`).join("\n");
+              const retryPrompt = translationInput(remaining, recent);
               const retryRes = await callAIStream(sys, retryPrompt, (pRaw) => applyPartialFromStream(pRaw, false));
               const retryClean = !retryRes.finishReason || retryRes.finishReason === "STOP";
               applyPartialFromStream(retryRes.text || "", retryClean);
@@ -898,6 +919,11 @@
             }
           }
 
+          for (const item of chunk) {
+            if (!savedIdsInChunk.has(item.id)) continue;
+            recent.push({ ja: item.text.slice(-120), ko: result[item.id].slice(-120) });
+            if (recent.length > 3) recent.shift();
+          }
           doneLines += chunk.length;
           setProgress(doneLines / totalLines, `${startLabel ? startLabel + " · " : ""}묶음 ${c + 1}/${chunks.length} 완료 (${doneLines}/${totalLines}문단)`);
           if (onChunkDone) onChunkDone(result, false);
