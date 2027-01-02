@@ -94,7 +94,7 @@
       else status.textContent="번호로 바로 열거나 미번역 확인으로 전체 회차를 검사하세요.";
     }
     // ===== 앱 내 통합 백그라운드 번역 (Private GitHub Actions 연동) =====
-    const APP_WEB_VERSION = "v2027.01.02-6";
+    const APP_WEB_VERSION = "v2027.01.02-7";
     (function renderAppVersion() {
       const el = document.getElementById("appVersionBadge");
       if (el) el.textContent = APP_WEB_VERSION;

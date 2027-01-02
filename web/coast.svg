@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 168" fill="none">
+  <defs>
+    <linearGradient id="light" x2=".6" y2="1"><stop stop-color="#ffc886"/><stop offset="1" stop-color="#fe744c"/></linearGradient>
+    <linearGradient id="sail" x1=".2" x2=".8" y2=".9"><stop stop-color="#fff"/><stop offset="1" stop-color="#ffe5ae"/></linearGradient>
+  </defs>
+  <circle cx="383" cy="79" r="52" fill="url(#light)"/>
+  <path fill="#c2e5db" d="M0 134l75-24 23 8 62-39 55 31 58-14 30 10 29-14 18 6 11-4 31 8 44-19 44-9v94H0"/>
+  <path fill="#73b5b6" d="M78 137l63-22 77 4 82-9 54 10 61-15 25-21 40-9v93H0"/>
+  <path fill="#418997" d="M0 150l88-22 65 6 53-8 27 5 69-9 56 7 57-8 35-15 30-4v66H0"/>
+  <path fill="#16586a" d="M0 156l60-16 57 5 62-6 62 6 80-7 61 5 52-10 46-14v49H0"/>
+  <path d="M355 77h79m-29-5h60m-41 8h48M288 54h51" stroke="#fff3d7" opacity=".9" stroke-width="2"/>
+  <path d="M10 115c83-73 119-38 89-19-16 10-29-7-13-23 13-15 45-18 96-9" stroke="#ffe9ae" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 8"/>
+  <path fill="#8ac5bf" d="M158 56L292 8l-61 93-20-33Z"/>
+  <path fill="url(#sail)" d="M158 56L292 8l-95 55zm73 45L202 68l90-60Z"/>
+  <path fill="#449296" d="m197 63 1 22 10-12-6-5 90-60Z"/>
+  <path fill="#ffd393" d="m142 22 2 8 7 3-7 2-2 8-3-8-7-2 7-3zm157 42 2 6 5 2-5 1-2 6-2-6-5-1 5-2z"/>
+  <path fill="#fff6db" d="m318 10 1 4 5 2-5 1-1 5-2-5-4-1 4-2z"/>
+</svg>

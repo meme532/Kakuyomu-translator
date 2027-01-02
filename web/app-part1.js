@@ -1267,7 +1267,8 @@ async function recoverGroups(rows, limit, request, valid, commit) {
       const bpVis = document.getElementById("batchPanel")?.style.display === "block";
       const rExit = document.getElementById("readerExitBtn");
       if (rExit) rExit.style.display = bpVis ? "none" : "inline-flex";
-      document.getElementById("mainScroll").scrollTop = 0;
+      if (window.PaperUI) window.PaperUI.read(ep);
+      else document.getElementById("mainScroll").scrollTop = 0;
     }
 
     function saveToCache(ep) {
@@ -1416,9 +1417,11 @@ async function recoverGroups(rows, limit, request, valid, commit) {
     let currentRunningUrl = "";
 
     function renderBatchTocGrid() {
+      const lookup=window.EpisodeDesk?.index() || findSavedEpisode;
+      window.EpisodeDesk?.refresh("local");
       const grid = document.getElementById("batchTocGrid");
       if (!grid) return;
-      const anySaved = batchState.results.length > 0 || batchState.episodes.some(ep => Boolean(findSavedEpisode(ep.url)));
+      const anySaved = batchState.results.length > 0 || batchState.episodes.some(ep => Boolean(lookup(ep.url)));
       const eTxt = document.getElementById("exportTxtBtn");
       const eDoc = document.getElementById("exportDocBtn");
       const ePdf = document.getElementById("exportPdfBtn");
@@ -1432,12 +1435,12 @@ async function recoverGroups(rows, limit, request, valid, commit) {
         return;
       }
       grid.innerHTML = batchState.episodes.map((ep, idx) => {
-        const num = idx + 1;
-        const done = findSavedEpisode(ep.url);
+        const num = Number(ep.globalIndex || ep.episodeIndex) || idx+1;
+        const done = lookup(ep.url);
         const isRunning = batchState.running && currentRunningUrl === ep.url;
         const origCnt = done && Array.isArray(done.parasOrig) ? done.parasOrig.filter(t => (t || "").trim()).length : 0;
         const koCnt = done && Array.isArray(done.parasKo) ? done.parasKo.filter((t, i) => (done.parasOrig?.[i] || "").trim() && translatedRow(t)).length : 0;
-        const isPartial = done && origCnt > 0 && koCnt < origCnt;
+        const isPartial = done && (!origCnt || koCnt < origCnt);
         const isBlocked = done && Array.isArray(done.parasKo) && done.parasKo.some(t => String(t).includes("[API 차단"));
         const isActive = currentEpisode && isSameEpisodeUrl(currentEpisode.url, ep.url);
 
@@ -1457,47 +1460,68 @@ async function recoverGroups(rows, limit, request, valid, commit) {
           const idx = parseInt(btn.dataset.epIdx, 10);
           const ep = batchState.episodes[idx];
           if (!ep) return;
+          const realNum = Number(ep.globalIndex || ep.episodeIndex) || idx + 1;
           const hit = findSavedEpisode(ep.url);
           if (hit) {
             renderEpisode({
               ...hit,
-              episodeIndex: idx + 1,
+              episodeIndex: realNum,
               prevUrl: idx > 0 ? batchState.episodes[idx - 1].url : hit.prevUrl,
               nextUrl: idx < batchState.episodes.length - 1 ? batchState.episodes[idx + 1].url : hit.nextUrl
             });
             document.getElementById("urlInput").value = ep.url;
-            setStatus(`${idx + 1}화 열기 완료`);
+            setStatus(`${realNum}화 열기 완료`);
             renderBatchTocGrid();
           } else if (batchState.running && currentRunningUrl === ep.url) {
-            toast(`${idx + 1}화는 현재 번역 진행 중입니다.`);
+            toast(`${realNum}화는 현재 번역 진행 중입니다.`);
           } else {
-            toast(`${idx + 1}화는 아직 번역되지 않았습니다. ('선택 범위 번역 시작' 또는 '번역'으로 실행)`);
+            if (window.__appEnvMode !== "bg" && !batchState.running && window.EpisodeDesk) {
+              window.EpisodeDesk.single(idx+1);
+              return;
+            }
+            toast(`${realNum}화는 아직 번역되지 않았습니다. ('선택 범위 번역 시작' 또는 '번역'으로 실행)`);
           }
         });
       });
     }
 
+    let tocSequence = 0;
     async function loadWorkToc(url) {
+      if(batchState.running)return toast("진행 중인 번역을 먼저 중단해 주세요.");
+      const ticket=++tocSequence;
+      const input=document.getElementById("urlInput"), initial=input.value.trim();
       setStatus("소설 목차 불러오는 중...");
       setProgress(0.08);
       const toc = await callBridge("fetchWorkToc", { url });
+      if(ticket!==tocSequence || batchState.running)return;
       setProgress(null);
+      if(window.__appEnvMode==="bg" || input.value.trim()!==initial){
+        setStatus("목차 확인이 취소됐어요.");
+        return;
+      }
       if (!toc.episodes || !toc.episodes.length) {
         throw new Error("소설 목차를 찾지 못했습니다. 주소를 확인하거나 로그인 후 다시 시도해 주세요.");
+      }
+      if (currentEpisode && extractWorkMainUrl(currentEpisode.url)!==extractWorkMainUrl(url)) {
+        currentEpisode=null;
+        document.getElementById("readerContent").replaceChildren();
+        for(const id of ["readerTitle","readerMeta","readerChapter","readerSourceUrlRow","readerExitBtn"]) {
+          const el=document.getElementById(id); if(el)el.style.display="none";
+        }
+        for(const id of ["prevEpBtn","nextEpBtn","retranslateBtn","downloadBtn"]) document.getElementById(id).disabled=true;
+        window.PaperUI?.home();
       }
       batchState = { workTitle: toc.workTitle || "소설", episodes: toc.episodes, results: [], running: false, stopRequested: false };
       document.getElementById("batchWorkTitle").textContent = batchState.workTitle;
       document.getElementById("batchCountInfo").textContent = `총 ${batchState.episodes.length}화 확인됨`;
       document.getElementById("batchStart").value = 1;
-      document.getElementById("batchEnd").value = batchState.episodes.length;
+      document.getElementById("batchEnd").value = 1;
       document.getElementById("batchEnd").max = batchState.episodes.length;
       document.getElementById("batchPanel").style.display = "block";
+      window.EpisodeDesk?.reset("local");
       renderBatchTocGrid();
-      document.getElementById("exportTxtBtn").disabled = true;
-      document.getElementById("exportDocBtn").disabled = true;
-      document.getElementById("exportPdfBtn").disabled = true;
-      setStatus(`목차 로드 완료 (${batchState.episodes.length}화)`);
-      toast(`총 ${batchState.episodes.length}화 확인됨 — 범위 선택 후 '선택 범위 번역 시작'을 눌러주세요.`);
+      setStatus(`목차 확인 완료 · 총 ${batchState.episodes.length}화`);
+      window.EpisodeDesk?.open("local",false);
     }
 
     const STRUCTURE_CACHE_KEY = "kakuyomu_work_structures_v1";

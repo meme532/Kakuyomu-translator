@@ -578,7 +578,7 @@
     document.getElementById("translateAllBtn").addEventListener("click", async () => {
       const raw = (document.getElementById("urlInput").value || currentEpisode?.url || "").trim();
       if (!raw) return toast("소설 페이지나 회차 주소를 먼저 입력해 주세요.");
-      if (!isNative) return toast("전체 번역은 iPad 앱(.ipa)에서 동작합니다.");
+      if (!isNative) return toast("전체 번역은 iOS 앱(.ipa)에서 동작합니다.");
       const workMain = extractWorkMainUrl(raw);
       if (!workMain) return toast("지원하는 웹소설 주소(카쿠요무 · 나로우 · 노벨업+ · 알파폴리스)가 아닙니다.");
       try {
@@ -898,6 +898,7 @@
       const box = document.getElementById("historyList");
       box.innerHTML = "";
       if (!cache.length) {
+        document.getElementById("historyStats").textContent="저장 0건";
         box.innerHTML = '<div class="empty-state">저장된 번역 기록이 없습니다.</div>';
         return;
       }
@@ -908,7 +909,7 @@
         box.textContent = "미번역 문단이 없습니다.";
         return;
       }
-      cache.forEach((item, idx) => {
+      cache.forEach(item => {
         if (only && !missingRows(item)) return;
         if (q && ![item.workTitleKo,item.workTitle,item.titleKo,item.titleOrig,item.episodeIndex?item.episodeIndex+"화":""].join(" ").toLowerCase().includes(q)) return;
         const row = document.createElement("div");
@@ -923,7 +924,9 @@
         const statusLabel = origCnt > 0 ? (koCnt >= origCnt ? "완료" : `부분 ${koCnt}/${origCnt}`) : "저장됨";
         const shortId = epMatch ? ` · #${epMatch[1].slice(-5)}` : "";
         info.querySelector(".history-title").textContent = `${epNumLabel}${item.titleKo || item.titleOrig || "직접 입력 번역"}`;
-        info.querySelector(".history-sub").textContent = `${statusLabel} · ${item.workTitleKo || item.workTitle || "카쿠요무"}${shortId} · ${item.savedAt || ""}`;
+        const stamp = String(item.savedAt || "");
+        const date = /^\d{13}$/.test(stamp) ? new Date(Number(stamp)).toLocaleDateString("ko-KR") : stamp;
+        info.querySelector(".history-sub").textContent = [statusLabel,(item.workTitleKo || item.workTitle || "카쿠요무")+shortId,date].filter(Boolean).join(" · ");
         info.addEventListener("click", () => {
           renderEpisode(item);
           if (item.url) {
@@ -933,7 +936,7 @@
               const norm = extractWorkMainUrl(item.url) || item.url;
               if (bgUrlEl.value.trim() !== norm) {
                 bgUrlEl.value = norm;
-                window.__bgPrefetchedToc = null;
+                bgUrlEl.dispatchEvent(new Event("input",{bubbles:true}));
                 const badge = document.getElementById("bgTocInfoBadge");
                 if (badge) { badge.style.display = "none"; badge.textContent = ""; }
               }
@@ -945,8 +948,11 @@
         del.textContent = "삭제";
         del.className = "btn-danger";
         del.addEventListener("click", () => {
-          cache.splice(idx, 1);
-          saveCache();
+          if(!cache.includes(item))return renderHistory();
+          if(!confirm([item.workTitleKo||item.workTitle,info.querySelector(".history-title").textContent].filter(Boolean).join(" · ")+"\n이 회차의 기기 번역 기록을 삭제할까요?"))return;
+          const before=cache;
+          cache=cache.filter(x=>x!==item);
+          if(!saveCache()){cache=before;return;}
           renderHistory();
         });
         row.appendChild(info);
@@ -1021,8 +1027,10 @@
       }
     });
     document.getElementById("clearHistoryBtn").addEventListener("click", () => {
+      if(!cache.length || !confirm("기기에 저장된 번역 기록 "+cache.length+"건을 모두 삭제할까요? 이 작업은 되돌릴 수 없어요."))return;
+      const before=cache;
       cache = [];
-      saveCache();
+      if(!saveCache()){cache=before;return;}
       renderHistory();
       toast("기록을 모두 삭제했습니다.");
     });
@@ -1160,9 +1168,14 @@
 
     document.getElementById("batchRunBtn").addEventListener("click", async () => {
       if (!batchState.episodes.length || batchState.running) return;
-      const s = Math.max(1, parseInt(document.getElementById("batchStart").value, 10) || 1);
-      const e = Math.min(batchState.episodes.length, parseInt(document.getElementById("batchEnd").value, 10) || batchState.episodes.length);
-      if (s > e) return toast("시작 화가 끝 화보다 클 수 없습니다.");
+      if(window.__appEnvMode==="bg")return;
+      if(!window.EpisodeDesk)return toast("화수 선택 화면을 불러오지 못했어요. 앱을 다시 열어 주세요.");
+      const choice=window.EpisodeDesk.read("local");
+      if(choice.error)return toast(choice.error);
+      const {s,e}=choice;
+      const typed=extractWorkMainUrl(document.getElementById("urlInput").value);
+      const loaded=extractWorkMainUrl(batchState.episodes[0]?.url);
+      if(typed && loaded && typed!==loaded)return toast("주소와 목차가 달라요. 목차를 다시 불러와 주세요.");
       const firstBatchUrl = batchState.episodes[0]?.url || "";
       if (batchState.workTitle && !getLockedWorkTitle(firstBatchUrl, batchState.workTitle) && !batchState.titlePromptShown) {
         batchState.titlePromptShown = true;
@@ -1175,9 +1188,9 @@
       document.getElementById("batchRunBtn").disabled = true;
       document.getElementById("batchStopBtn").disabled = false;
 
-      const queue = batchState.episodes.slice(s - 1, e).slice();
-      const followNext = (e === batchState.episodes.length);
-      const seenUrls = new Set(queue.map(q => q.url));
+      const positions=choice.list || Array.from({length:e-s+1},(_,i)=>s+i);
+      const queue = positions.map(n=>batchState.episodes[n-1]);
+      window.PaperUI?.busy(true);
       let skippedCount = 0;
       const useLocalPack = Boolean(document.getElementById("localPackShortEps")?.checked);
       const localMaxChars = Math.max(800, Number(cfg.chunkChars) || 3000);
@@ -1213,7 +1226,7 @@
           for (let i = 0; i < queue.length; i++) {
             if (batchState.stopRequested) break;
             const meta = queue[i];
-            const globalNum = s + i;
+            const globalNum = positions[i];
             const hit = findSavedEpisode(meta.url);
             const hasPartial = hit && Array.isArray(hit.parasKo) && hit.parasKo.some((t, idx) => (hit.parasOrig?.[idx] || "").trim() && !t);
             if (hit && !hasPartial) {
@@ -1263,7 +1276,7 @@
         } else for (let i = 0; i < queue.length; i++) {
           if (batchState.stopRequested) break;
           const meta = queue[i];
-          const globalNum = s + i;
+          const globalNum = positions[i];
           currentRunningUrl = meta.url;
           renderBatchTocGrid();
           setStatus(`일괄 번역 (${globalNum}화 · ${i + 1}/${queue.length}): ${meta.title || ""}`);
@@ -1316,10 +1329,6 @@
             document.getElementById("nextEpBtn").disabled = !(curIdx >= 0 && curIdx < batchState.episodes.length - 1) && !currentEpisode.nextUrl;
           }
           renderBatchTocGrid();
-          if (followNext && i === queue.length - 1 && done.nextUrl && !seenUrls.has(done.nextUrl)) {
-            seenUrls.add(done.nextUrl);
-            queue.push({ url: done.nextUrl, title: `${s + queue.length}화`, chapterTitle: "", chapterIndex: 0, episodeIndex: s + queue.length, isFirstInChapter: false });
-          }
           setProgress((i + 1) / queue.length);
         }
         const skipNote = skippedCount > 0 ? ` · ${skippedCount}화 차단 건너뜀` : "";
@@ -1330,15 +1339,12 @@
       } finally {
         batchState.running = false;
         currentRunningUrl = "";
+        window.PaperUI?.busy(false);
         currentAbort = null;
         renderBatchTocGrid();
         setProgress(null);
         document.getElementById("batchRunBtn").disabled = false;
         document.getElementById("batchStopBtn").disabled = true;
-        const hasRes = batchState.results.length > 0;
-        document.getElementById("exportTxtBtn").disabled = !hasRes;
-        document.getElementById("exportDocBtn").disabled = !hasRes;
-        document.getElementById("exportPdfBtn").disabled = !hasRes;
       }
     });
 

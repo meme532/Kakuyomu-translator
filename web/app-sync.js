@@ -237,6 +237,7 @@
       const mergedCache = mergeCacheLists(localCache, remote.cache);
       localStorage.setItem("kakuyomu_reader_cache_v1", JSON.stringify(mergedCache));
       cache = mergedCache;
+      if (!currentEpisode) window.PaperUI?.home();
       renderHistory();
     }
 
@@ -405,13 +406,11 @@
 
   window.kakuyomuSync = { push: pushSync, pull: pullSync };
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => {
-      mountUi();
-      if (syncMeta.autoSync) pullSync(false);
-    });
-  } else {
+  function startSync() {
     mountUi();
-    if (syncMeta.autoSync) pullSync(false);
+    const { repo, token } = readBgConn();
+    if (syncMeta.autoSync && repo && token) pullSync(false);
   }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startSync);
+  else startSync();
 })();

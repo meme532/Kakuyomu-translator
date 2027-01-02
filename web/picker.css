@@ -1,0 +1,48 @@
+html:not([data-design="paper"]) .paper-only, [hidden]:is(.paper-only,.pick-bar,#bgStartEpInput,#bgEndEpInput,#localResetPick,#bgResetPick),#batchRangeRow label[hidden],#bgPanel label[hidden] {display:none!important}
+#design-switch{width:auto;min-height:35px;font-size:13px;max-width:124px;background:var(--bg-subtle);color:var(--text-main);border:1px solid var(--border);border-radius:10px;padding:5px 8px}
+#statusText {white-space:normal;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.status-bar>span:last-child{min-width:0;max-width:100%;flex-wrap:wrap;overflow-wrap:anywhere;white-space:normal}
+#episodeSearch {appearance:none;-webkit-appearance:none;background:var(--bg-subtle);border:1px solid var(--border);border-radius:10px;color:var(--text-main)}
+.pick-bar {padding:12px;background:var(--bg-surface);border:1px solid var(--border);margin:9px 0 12px;border-radius:13px}
+.pick-caption,.pick-buttons,.pick-head,.pick-foot,.pick-find,.pick-short,.pick-range,.pick-page {display:flex;align-items:center;gap:7px;justify-content:space-between}
+.pick-caption {min-height:26px;font-size:14px;color:var(--accent);margin-bottom:7px}
+.pick-caption strong,#pickedRange{overflow-wrap:anywhere;max-height:60px;overflow-y:auto}
+.pick-caption .invalid,#pickError {color:var(--danger);font-size:13px}
+.pick-buttons,.pick-short {gap:5px;flex-wrap:wrap}
+.pick-buttons button,.pick-short button,.pick-caption button {min-height:36px;font-size:12px;padding:5px 8px;white-space:nowrap}
+#bgChoose[hidden]{display:none!important}
+.pick-buttons button {flex:auto}
+.pick-buttons button:first-child {color:var(--accent);background:var(--accent-soft);border-color:transparent;flex-grow:3}
+#episodeSheet {position:fixed;inset:0;margin:auto;padding:0;width:min(96vw,600px);height:min(84dvh,760px);max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 18px);max-width:96vw;border:none;color:var(--text-main);background:var(--bg-surface);border-radius:22px;overflow:hidden;box-shadow:0 24px 80px #0c243744}
+#episodeSheet::backdrop{background:#0a213e88;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.pick-body {box-sizing:border-box;display:flex;flex-direction:column;height:100%;gap:10px;padding:18px 20px 14px;overflow:auto}
+.pick-body>* {flex-shrink:0}
+.pick-body :is(input,select,button) {font-family:inherit}
+.pick-head>div,.pick-foot>div {min-width:0}
+.pick-head strong {font-size:20px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.04em}
+.pick-head small {color:var(--accent);font-size:12px;font-weight:600}
+.pick-body button {min-height:38px;flex-shrink:0}
+.pick-range input,.pick-find input {min-width:0;width:0;flex:1;min-height:42px;padding:8px 10px;font-size:16px}
+.pick-range input {text-align:center;font-variant-numeric:tabular-nums}
+#pickError:empty{display:none}
+.pick-find select {color:var(--text-main);background:var(--bg-subtle);width:auto;font-size:13px;padding:7px;min-height:42px;border:1px solid var(--border);border-radius:10px}
+.pick-short button {flex:1 1 auto}
+.pick-short button:first-child {color:var(--accent);background:var(--accent-soft)}
+#pickHint {margin:0;font-size:12px;line-height:1.55}
+#episodesList {flex:1 1 auto;min-height:145px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-block:1px solid var(--border);font-size:14px;line-height:1.55;padding:4px 0}
+.pick-line {display:flex;align-items:center;gap:10px;padding:10px 7px;min-height:50px;cursor:pointer;border-radius:10px;color:var(--text-main);margin:1px 0;font-weight:450}
+.pick-line:has(input:checked){background:var(--accent-soft)}
+.pick-line input {width:19px;height:19px;flex:0 0 19px;accent-color:var(--accent);margin:0}
+.pick-line b {font-size:13px;min-width:33px;color:var(--accent);font-variant-numeric:tabular-nums}
+.pick-line span{flex:1;overflow-wrap:anywhere;min-width:0}
+.pick-line small,#pickedRange {display:block;font-size:11.5px;color:var(--text-muted)}
+.pick-line em {font-style:normal;color:var(--text-muted);font-size:11px;white-space:nowrap}
+.pick-line.partial em {color:var(--danger);font-weight:650}
+.pick-line.done em {color:var(--accent);font-weight:700}
+.pick-page {font-size:12px;color:var(--text-muted)}
+.pick-page button {min-height:32px;font-size:12px;padding:4px 13px}
+.pick-foot {background:var(--bg-subtle);border-radius:14px;padding:10px 12px}
+.pick-foot strong {font-size:15px}
+.pick-foot button {min-height:42px}
+@media(max-width:520px){.pick-body{padding:15px;gap:8px}.pick-short button,.pick-buttons button {padding-inline:6px;font-size:11.5px}.pick-line{gap:7px;padding-inline:6px}.pick-head strong{font-size:17px}}
+@media(max-height:630px){#episodeSheet{height:94dvh}.pick-body{gap:6px;padding:12px}.pick-body button{min-height:32px}#pickHint{display:none}}

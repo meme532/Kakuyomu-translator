@@ -6,28 +6,44 @@
         return null;
       }
       if (!isNative || typeof callBridge !== "function") {
-        if (showToast) toast("목차 사전 확인은 iPad 앱(.ipa) 환경에서 동작합니다.");
+        if (showToast) toast("목차 사전 확인은 iOS 앱(.ipa) 환경에서 동작합니다.");
         return null;
       }
       const btn = document.getElementById("bgCheckTocBtn");
       const badge = document.getElementById("bgTocInfoBadge");
+      if (btn?.disabled) return null;
+      const current=()=>{
+        const input=document.getElementById("bgWorkUrlInput").value.trim();
+        return (extractWorkMainUrl(input)||input)===workUrl;
+      };
       const oldTxt = btn ? btn.textContent : "목차 확인";
       if (btn) { btn.disabled = true; btn.textContent = "확인 중..."; }
       try {
         const toc = await callBridge("fetchWorkToc", { url: workUrl });
         const eps = Array.isArray(toc?.episodes) ? toc.episodes : [];
+        if (!current())return null;
+        if (!eps.length)throw new Error("회차가 없습니다. 주소나 로그인을 확인해 주세요.");
+        const previous=window.__bgPrefetchedToc;
+        const same=previous?.url===workUrl && previous.episodes.length===eps.length &&
+          eps.every((ep,i)=>ep.url && ep.url===previous.episodes[i].url);
+        if(same)previous.episodes.forEach((ep,i)=>Object.assign(ep,eps[i]));
+        else if(previous)window.EpisodeDesk?.resetBackground();
         window.__bgPrefetchedToc = {
           url: workUrl,
           workTitle: String(toc?.workTitle || "").trim(),
-          episodes: eps
+          episodes: same?previous.episodes:eps
         };
         if (badge) {
           badge.textContent = `✓ 목차 확인됨: ${toc?.workTitle || "소설"} · 총 ${eps.length}화 (API 호출 0회)`;
           badge.style.display = "block";
         }
-        if (showToast) toast(`총 ${eps.length}화 확인 완료! (API 호출 0회)`);
+        window.EpisodeDesk?.refresh("bg");
+        if(showToast&&window.__appEnvMode==="bg")window.EpisodeDesk?.open("bg",same);
+
         return window.__bgPrefetchedToc;
       } catch (e) {
+        if(!current())return null;
+        if(window.__bgPrefetchedToc)window.EpisodeDesk?.resetBackground();
         if (badge) {
           badge.textContent = `목차 확인 실패: ${e.message || e}`;
           badge.style.display = "block";
@@ -237,6 +253,9 @@
       toast("토큰을 지웠습니다.");
     });
     document.getElementById("bgStartBtn")?.addEventListener("click", async () => {
+      if(!window.EpisodeDesk)return toast("화수 선택 화면을 불러오지 못했어요. 앱을 다시 열어 주세요.");
+      const range=window.EpisodeDesk.read("bg");
+      if(range.error)return toast(range.error);
       const rawWorkUrl = document.getElementById("bgWorkUrlInput").value.trim();
       const workUrl = extractWorkMainUrl(rawWorkUrl) || rawWorkUrl;
       if (!isNovelWorkUrl(workUrl)) return toast("지원하는 웹소설 URL(카쿠요무 · 나로우 · 노벨업+ · 알파폴리스)을 입력해 주세요.");
@@ -256,7 +275,10 @@
       const lockedTitleKo = getLockedWorkTitle(workUrl, "") || "";
       const lockedStruct = (typeof getLockedWorkStructure === "function") ? (getLockedWorkStructure(workUrl, "") || null) : null;
       const directCookie = bgCfg.allowDirectCookie ? String(bgCfg.cookie || "").trim() : "";
+      const force=document.getElementById("bgForceRetrans").checked;
+      if (!confirm([window.__bgPrefetchedToc?.url===workUrl?window.__bgPrefetchedToc.workTitle:workUrl,range.label,force?"강제 재번역이 켜져 있어 기존 번역도 변경됩니다.":"기존 완료 회차는 유지합니다.","백그라운드 번역을 시작할까요?"].join("\n")))return;
       const settingsPayload = JSON.stringify({
+        episodeNumbers:range.list,
         geminiRecoveryLimit: recoveryLimit("bg"),
         offlineFallback: useOffline("bg"),
         provider,
@@ -295,8 +317,8 @@
       try {
         const dispatchInputs = {
           work_url: workUrl,
-          start_ep: String(parseInt(document.getElementById("bgStartEpInput").value, 10) || 1),
-          end_ep: String(parseInt(document.getElementById("bgEndEpInput").value, 10) || 0),
+          start_ep: String(range.s),
+          end_ep: String(range.list ? range.s : range.e),
           model: bgCfg.model,
           chunk_chars: String(parseInt(tCfg.chunkChars, 10) || 3200),
           quote_style: bgCfg.quote,

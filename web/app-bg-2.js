@@ -92,7 +92,10 @@
           if (sLink) { sLink.href = sourceWorkUrl; sLink.textContent = sourceWorkUrl; }
           if (sRow) sRow.style.display = "flex";
           const bgUrlIn = document.getElementById("bgWorkUrlInput");
-          if (bgUrlIn && !bgUrlIn.value.trim()) bgUrlIn.value = sourceWorkUrl;
+          if (bgUrlIn && !bgUrlIn.value.trim()) {
+            bgUrlIn.value = sourceWorkUrl;
+            bgUrlIn.dispatchEvent(new Event("input",{bubbles:true}));
+          }
         }
         renderBatchTocGrid();
         renderEpisode(imported[0]);
@@ -144,7 +147,8 @@
         batchState: {
           workTitle: batchState.workTitle || "",
           workTitleKo: batchState.workTitleKo || "",
-          episodes: Array.isArray(batchState.episodes) ? batchState.episodes.slice() : [],
+          episodes: Array.isArray(batchState.episodes) ? batchState.episodes : [],
+          sourceWorkUrl:batchState.sourceWorkUrl, titlePromptShown:batchState.titlePromptShown,
           results: Array.isArray(batchState.results) ? batchState.results.slice() : [],
           running: false,
           stopRequested: false
@@ -189,7 +193,7 @@
       }
       batchState = {
         ...snap.batchState,
-        episodes: snap.batchState.episodes.slice(),
+        episodes: snap.batchState.episodes,
         results: snap.batchState.results.slice()
       };
       const bp = document.getElementById("batchPanel");
@@ -216,6 +220,10 @@
       if (snap.currentEpisode) {
         renderEpisode(snap.currentEpisode);
       } else {
+        currentEpisode = null;
+        window.PaperUI?.home();
+        for (const id of ["readerTitle","readerMeta","readerChapter"]) document.getElementById(id).style.display="none";
+        for (const id of ["prevEpBtn","nextEpBtn","retranslateBtn","downloadBtn"]) document.getElementById(id).disabled=true;
         const box = document.getElementById("readerContent");
         if (box) box.innerHTML = "";
         const rExit = document.getElementById("readerExitBtn");
@@ -228,6 +236,7 @@
       window.__modeSnapshots[m] = null;
       clearActiveNovelUI();
       toast("열려 있던 소설에서 나왔습니다. (저장된 번역 기록은 유지됩니다)");
+      window.PaperUI?.home();
     }
     document.getElementById("batchSourceUrlCopyBtn")?.addEventListener("click", async () => {
       const u = (document.getElementById("batchSourceUrlLink")?.textContent || "").trim();
@@ -247,6 +256,7 @@
     document.getElementById("readerExitBtn")?.addEventListener("click", exitCurrentNovel);
 
     function setEnvMode(mode, switchTab = true) {
+      if(batchState.running && mode!==window.__appEnvMode)return toast("번역 중에는 모드를 바꿀 수 없어요.");
       const prevMode = window.__appEnvMode === "bg" ? "bg" : "local";
       const isBg = mode === "bg";
       const nextMode = isBg ? "bg" : "local";
@@ -282,6 +292,9 @@
           if (urlTab) urlTab.click();
         }
       }
+      window.PaperUI?.mode(nextMode);
+      window.EpisodeDesk?.refresh("bg");
+      window.EpisodeDesk?.refresh("local");
     }
     document.querySelectorAll(".env-mode-btn").forEach(b => {
       b.addEventListener("click", () => setEnvMode(b.dataset.envMode, true));

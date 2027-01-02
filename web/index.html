@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Serif+KR:wght@400;600&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=v2027.01.02-6" />
+  <link rel="stylesheet" href="./styles.css?v=v2027.01.02-7" />
 <style>
 .translation-repair{border:1px solid var(--border);background:var(--bg-subtle);border-radius:12px;padding:12px;font-size:15px;white-space:normal}
 .translation-repair summary{cursor:pointer;font-weight:600;color:var(--accent)}
@@ -76,14 +76,18 @@ html[data-design="new"] .topbar-actions{gap:6px}
 }
 @media print{#pendingNav:not([hidden]){display:none}}
 </style>
+<link rel="icon" href="./mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../Sources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png">
+<link rel="stylesheet" href="./picker.css?v=7" media="screen">
+<link id="paperStyles" rel="stylesheet" href="./paper.css?v=7" media="screen">
 </head>
 <body>
   <div class="app-shell">
     <!-- 상단 바 -->
     <header class="topbar">
       <div class="brand" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <span>웹소설 번역기</span>
-        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2027.01.02-6</span>
+        <span class="wordmark"><img class="paper-only" src="./mark.svg" width="38" height="38" alt="">웹소설 번역기</span>
+        <span id="appVersionBadge" style="font-size:11px; font-weight:600; color:var(--text-muted); padding:2px 6px; border-radius:999px; background:var(--surface-2, #EEF2EF); border:1px solid var(--border);">v2027.01.02-7</span>
         <span id="envBadge" class="badge">웹 모드</span>
         <div id="envModeToggle" style="display:inline-flex; align-items:center; background:var(--surface-2, #EEF2EF); border:1px solid var(--border); border-radius:999px; padding:2px; gap:2px;">
           <button type="button" data-env-mode="local" class="env-mode-btn active" style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; border:0; background:var(--accent, #3D6B56); color:#fff; cursor:pointer;">로컬</button>
@@ -100,9 +104,14 @@ html[data-design="new"] .topbar-actions{gap:6px}
       </div>
     </header>
 
+    <div id="readMeter" class="paper-only" hidden><div></div></div>
     <!-- 스크롤 영역 -->
     <main class="main-scroll" id="mainScroll">
       <section class="input-card">
+        <div id="masthead" class="paper-only">
+          <div><small id="paperEyebrow">日本語　→　한국어</small><strong id="paperHeading">작품 번역</strong></div>
+          <img src="./coast.svg" alt="">
+        </div>
         <div class="mode-tabs" id="localModeTabs" role="tablist">
           <button type="button" class="mode-tab active" data-mode="url">웹소설 URL</button>
           <button type="button" class="mode-tab" data-mode="text">텍스트 직접 입력</button>
@@ -112,8 +121,8 @@ html[data-design="new"] .topbar-actions{gap:6px}
           <div class="mode-heading"><strong>작품 번역</strong><span id="localOfflineBadge">로컬</span></div>
           <div class="input-row" style="flex-wrap:wrap;">
             <input id="urlInput" type="url" placeholder="카쿠요무 · 나로우 · 노벨업+ · 알파폴리스 URL" autocomplete="off" style="flex:1; min-width:200px;" />
-            <button id="translateUrlBtn" type="button" class="btn-primary">번역</button>
-            <button id="translateAllBtn" type="button">전체 번역</button>
+            <button id="translateUrlBtn" type="button">바로 번역</button>
+            <button id="translateAllBtn" type="button" class="btn-primary">화수 고르기</button>
           </div>
           <div class="hint" id="urlHint">
             지원: <strong>카쿠요무 · 나로우 · 노벨업+ · 알파폴리스</strong> (1화 또는 작품 메인 주소 모두 가능)
@@ -139,9 +148,13 @@ html[data-design="new"] .topbar-actions{gap:6px}
               <button type="button" id="bgCheckTocBtn" style="font-size:12px; padding:6px 10px; white-space:nowrap; flex-shrink:0;">목차 확인</button>
             </div>
             <div id="bgTocInfoBadge" style="display:none; font-size:11.5px; color:var(--accent, #3D6B56); font-weight:600; margin-bottom:8px;"></div>
+<div id="bgPickBar" class="pick-bar">
+  <div class="pick-caption"><strong id="bgPickSummary" aria-live="polite"></strong><button type="button" id="bgResetPick" hidden>범위로 전환</button></div>
+  <div class="pick-buttons"><button id="bgChoose" type="button">목차에서 선택</button><button id="bgOne" type="button">한 화</button><button id="bgTen" type="button" title="시작 화부터 최대 10편">10편</button><button id="bgAll" type="button">전체</button></div>
+</div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
-              <label style="font-size:12px; color:var(--text-muted);">시작 화<input id="bgStartEpInput" type="number" min="1" value="1" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;" /></label>
-              <label style="font-size:12px; color:var(--text-muted);">끝 화 (0=전체)<input id="bgEndEpInput" type="number" min="0" value="0" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;" /></label>
+              <label style="font-size:12px; color:var(--text-muted);">시작 화<input id="bgStartEpInput" type="number" inputmode="numeric" min="1" value="1" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;" /></label>
+              <label style="font-size:12px; color:var(--text-muted);">끝 화 (0은 마지막)<input id="bgEndEpInput" type="number" inputmode="numeric" min="0" value="1" style="width:100%; box-sizing:border-box; margin-top:3px; font-size:13px;" /></label>
             </div>
             <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; font-size:11.5px; color:var(--text-muted); background:var(--bg-surface, #fff); border:1px solid var(--border); border-radius:8px; padding:7px 9px; margin-bottom:8px;">
               <span id="bgSyncedSummary" style="flex:1; min-width:180px;">일반 설정 자동 반영: 프롬프트 · 번역 노트 · 치환 규칙 · PDF 조판</span>
@@ -154,11 +167,11 @@ html[data-design="new"] .topbar-actions{gap:6px}
             </div>
             <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-muted); margin-bottom:9px; cursor:pointer;">
               <input type="checkbox" id="bgForceRetrans" style="width:auto;" />
-              <span>기존 완료 회차·제목도 현재 설정으로 다시 번역 (강제 재번역)</span>
+              <span>강제 재번역 (완료된 번역과 제목도 변경)</span>
             </label>
             <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-muted); margin-bottom:9px; cursor:pointer;">
               <input type="checkbox" id="bgPackShortEps" style="width:auto;" />
-              <span>짧은 회차 묶어 번역 (청크 크기 안에서 여러 화를 1콜로 묶어 RPD 절약)</span>
+              <span>짧은 회차는 묶어서 번역해 호출 수 절약</span>
             </label>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" id="bgStartBtn" class="btn-primary" style="flex:1; min-width:160px;">백그라운드 번역 시작</button>
@@ -204,9 +217,13 @@ html[data-design="new"] .topbar-actions{gap:6px}
               <a id="batchSourceUrlLink" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent, #3D6B56); text-decoration:underline; word-break:break-all; flex:1; min-width:140px;"></a>
               <button type="button" id="batchSourceUrlCopyBtn" style="padding:2px 8px; font-size:11px; border-radius:999px; flex-shrink:0;">복사</button>
             </div>
+<div id="localPickBar" class="pick-bar" hidden>
+  <div class="pick-caption"><strong id="localPickSummary" aria-live="polite"></strong><button type="button" id="localResetPick" hidden>범위로 전환</button></div>
+  <div class="pick-buttons"><button id="localChoose" type="button">목차에서 선택</button><button id="localOne" type="button">한 화</button><button id="localTen" type="button" title="시작 화부터 최대 10편">10편</button><button id="localAll" type="button">전체</button></div>
+</div>
             <div class="batch-row" id="batchRangeRow">
-              <label>시작 화 <input id="batchStart" type="number" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
-              <label>끝 화 <input id="batchEnd" type="number" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
+              <label>시작 화 <input id="batchStart" type="number" inputmode="numeric" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
+              <label>끝 화 <input id="batchEnd" type="number" inputmode="numeric" min="1" value="1" style="width:68px; padding:5px 7px; font-size:13px;" /></label>
               <button id="batchRunBtn" type="button" class="btn-primary">선택 범위 번역 시작</button>
               <button id="batchStopBtn" type="button" class="btn-danger" disabled>중단</button>
               <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text-muted); cursor:pointer; margin-left:2px;">
@@ -250,7 +267,9 @@ html[data-design="new"] .topbar-actions{gap:6px}
         </div>
       </section>
 
+      <section class="paper-only" id="recentShelf" hidden></section>
       <article class="reader-card" id="readerCard">
+        <div class="paper-only" id="readControls" hidden><button id="backDesk">↑ 번역 도구</button><button id="readFocus">집중 읽기</button></div>
         <div id="readerTopRow" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
           <div id="readerMeta" class="reader-meta" style="display:none; margin-bottom:0;"></div>
           <button type="button" id="readerExitBtn" style="display:none; padding:3px 10px; font-size:12px; border-radius:999px; margin-left:auto; flex-shrink:0;">나가기</button>
@@ -290,7 +309,8 @@ html[data-design="new"] .topbar-actions{gap:6px}
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal-sheet">
       <div class="modal-header">
-        <span class="modal-title">설정</span><button type="button" id="design-switch" class="btn" style="color:var(--accent);background:var(--accent-soft);border:0;border-radius:10px;font-size:13px;font-weight:600;min-height:36px;padding:7px 12px">기존 UI로</button><small role="status" id="design-notice"></small>
+        <span class="modal-title">설정</span>
+        <select id="design-switch" aria-label="화면 디자인"><option value="paper">종이새 UI</option><option value="new">잉크 UI</option><option value="classic">기존 UI</option></select><small role="status" id="design-notice"></small>
         <button type="button" id="closeSettingsBtn">닫기</button>
       </div>
       <div id="settingsModeBanner" style="display:none; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:var(--accent-soft, #EDF3EF); border:1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); border-radius:10px; padding:7px 11px; margin-bottom:8px; font-size:12px;">
@@ -881,8 +901,8 @@ html[data-design="new"] .topbar-actions{gap:6px}
             <button type="button" id="expClearAllBtn" style="font-size:12px; padding:4px 9px;">전체 해제</button>
           </div>
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:6px; font-size:13px;">
-            <label>시작 화 <input id="expRangeStart" type="number" min="1" value="1" style="width:62px; padding:4px 6px; font-size:13px;" /></label>
-            <label>끝 화 <input id="expRangeEnd" type="number" min="1" value="1" style="width:62px; padding:4px 6px; font-size:13px;" /></label>
+            <label>시작 화 <input id="expRangeStart" type="number" inputmode="numeric" min="1" value="1" style="width:62px; padding:4px 6px; font-size:13px;" /></label>
+            <label>끝 화 <input id="expRangeEnd" type="number" inputmode="numeric" min="1" value="1" style="width:62px; padding:4px 6px; font-size:13px;" /></label>
             <button type="button" id="expApplyRangeBtn" style="font-size:12px; padding:4px 9px;">범위 선택</button>
           </div>
           <div class="exp-check-grid" id="expCheckGrid"></div>
@@ -904,13 +924,28 @@ html[data-design="new"] .topbar-actions{gap:6px}
 
   <div class="toast" id="toast"></div>
 
-    <script src="./app-part1.js?v=v2027.01.02-6"></script>
-  <script src="./app-part2.js?v=v2027.01.02-6"></script>
-  <script src="./app-part3.js?v=v2027.01.02-6"></script>
-  <script src="./app-bg.js?v=v2027.01.02-6"></script>
+    <script src="./app-part1.js?v=v2027.01.02-7"></script>
+  <script src="./app-part2.js?v=v2027.01.02-7"></script>
+  <script src="./app-part3.js?v=v2027.01.02-7"></script>
+<dialog id="episodeSheet" aria-labelledby="pickerBook">
+  <div class="pick-body">
+    <div class="pick-head"><div><small id="pickerMode"></small><strong id="pickerBook"></strong></div><button id="closePicker" type="button">취소</button></div>
+    <div class="pick-range"><input id="pickFrom" aria-label="선택 시작 화" type="number" inputmode="numeric" min="1"><span>~</span><input id="pickTo" aria-label="선택 끝 화" type="number" inputmode="numeric" min="1"><button id="addRange">범위 추가</button></div>
+    <div id="pickError" role="alert"></div>
+    <div class="pick-find"><input id="episodeSearch" type="search" placeholder="제목 또는 2, 7-9, 15" aria-label="목차 검색"><select id="episodeState" aria-label="회차 필터"><option value="">전체 상태</option><option value="selected">선택한 화</option><option value="todo">대기</option><option value="partial">미번역 포함</option><option value="done">완료</option><option value="stored">저장됨</option></select></div>
+    <div class="pick-short"><button id="pickMatches">결과 추가</button><button id="pickUnfinished">미완료만</button><button id="pickLast">최근 10화</button><button id="pickClear">선택 해제</button></div>
+    <div id="pickHint" class="hint"></div>
+    <div id="episodesList"></div>
+    <div class="pick-page"><button id="pageBack">이전</button><span id="pageLabel"></span><button id="pageNext">다음</button></div>
+    <div class="pick-foot"><div aria-live="polite"><strong id="pickedCount"></strong><small id="pickedRange"></small></div><button id="applyPicked" type="button" class="btn-primary">선택 적용</button></div>
+  </div>
+</dialog>
+  <script src="./episode-picker.js?v=7"></script>
+  <script src="./paper.js?v=7"></script>
+  <script src="./app-bg.js?v=v2027.01.02-7"></script>
 <script>
 (() => {
-  const key = 'kakuyomu_design_v1';
+  const key = 'kakuyomu_design_v2';
   const button = document.getElementById('design-switch');
   const notice = document.getElementById('design-notice');
   function read(k) { try { return localStorage.getItem(k); } catch { return null; } }
@@ -920,13 +955,15 @@ html[data-design="new"] .topbar-actions{gap:6px}
   }
   function apply(mode) {
     document.documentElement.dataset.design = mode;
-    button.textContent = mode === 'new' ? '기존 UI로' : '잉크 UI로';
+    button.value = mode;
+    document.getElementById("paperStyles").media = mode==="paper" ? "screen":"not all";
+    window.PaperUI?.design(mode);
   }
-  apply(read(key) === 'classic' ? 'classic' : 'new');
-  button.addEventListener('click', () => {
-    const next = document.documentElement.dataset.design === 'new' ? 'classic' : 'new';
-    apply(next);
-    write(key,next);
+  const selected=read(key);
+  apply(["classic","new","paper"].includes(selected)?selected:"paper");
+  button.addEventListener('change',()=>{
+    apply(button.value);
+    write(key,button.value);
   });
   const ctx = document.getElementById('context-mode');
   if (ctx) {

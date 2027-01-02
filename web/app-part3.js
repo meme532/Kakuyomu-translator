@@ -204,7 +204,7 @@
     }
     function openTitleCompareModal(startBatchAfter = false) {
       const orig = (batchState.workTitle || currentEpisode?.workTitle || "").trim();
-      const url = currentEpisode?.url || (batchState.episodes[0]?.url) || document.getElementById("urlInput").value.trim();
+      const url = batchState.episodes[0]?.url || currentEpisode?.url || document.getElementById("urlInput").value.trim();
       if (!orig) return toast("먼저 소설 주소나 회차를 불러와 주세요.");
       tcContext = { url, origTitle: orig, startBatchAfter: Boolean(startBatchAfter) };
       const curKo = getLockedWorkTitle(url, orig) || "(미확정)";
@@ -381,8 +381,8 @@
       if (batchState.episodes.length) {
         batchState.episodes.forEach((ep, idx) => {
           const hit = findSavedEpisode(ep.url);
-          // 캐시에 저장된 과거/밀린 episodeIndex 대신 현재 목차 순번(idx + 1)을 최우선으로 사용
-          if (hit) add(hit, idx + 1, true);
+          // A background import can contain only a few non-consecutive episodes.
+          if (hit) add(hit, Number(ep.globalIndex || ep.episodeIndex) || idx + 1, true);
         });
       } else {
         batchState.results.forEach((it, idx) => add(it, it.episodeIndex || (idx + 1), false));
@@ -1341,6 +1341,10 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
         isFirstInChapter: it.isFirstInChapter
       }));
       batchState.results = items.slice();
+      document.getElementById("batchStart").value=1;
+      document.getElementById("batchEnd").value=1;
+      document.getElementById("batchEnd").max=items.length;
+      window.EpisodeDesk?.reset("local");
 
       const bp = document.getElementById("batchPanel");
       if (bp) bp.style.display = "block";
@@ -1372,6 +1376,7 @@ ${boContext.sampleText || "(본문 샘플 없음 - 목차/제목 기준으로만
       saveCache();
       if (currentEpisode && currentEpisode.url && currentEpisode.url.startsWith("demo://")) {
         currentEpisode = null;
+        window.PaperUI?.home();
       }
       if (batchState.episodes.some(e => e.url && e.url.startsWith("demo://"))) {
         batchState.episodes = [];
