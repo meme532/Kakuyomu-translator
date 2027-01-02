@@ -311,8 +311,8 @@
     function mapThinkingLevel(model, requested) {
       if (!requested) return "";
       const m = (model || "").toLowerCase();
-      const supportsXHigh = m.includes("gemini-4-hydrogen") || m.includes("gemini-4-neon");
-      const supportsMinimal = /gemini-3\.(5|6|1)-flash-lite/.test(m) || m.includes("gemini-3.6-flash");
+      const supportsXHigh = m === "gemini-helium" || m.includes("gemini-4-hydrogen") || m.includes("gemini-4-neon");
+      const supportsMinimal = m === "gemini-helium" || /gemini-3\.(5|6|1)-flash-lite/.test(m) || m.includes("gemini-3.6-flash");
       let lvl = requested.toLowerCase();
       if (lvl === "xhigh" && !supportsXHigh) lvl = "high";
       if (lvl === "minimal" && !supportsMinimal) lvl = "low";
@@ -596,7 +596,7 @@ async function recoverGroups(rows, limit, request, valid, commit) {
                 ],
                 ...((() => {
                   const m = (cfg.geminiModel || "").toLowerCase();
-                  const ignoresTemp = m.startsWith("gemini-4") || /gemini-3\.(5|6|7|8)/.test(m);
+                  const ignoresTemp = m === "gemini-helium" || m.startsWith("gemini-4") || /gemini-3\.(5|6|7|8)/.test(m);
                   const gc = { maxOutputTokens: 65536 };
                   if (!ignoresTemp) gc.temperature = Number(cfg.temperature) || 0.7;
                   const tl = mapThinkingLevel(m, cfg.thinkingLevel);
@@ -701,7 +701,7 @@ async function recoverGroups(rows, limit, request, valid, commit) {
                 ],
                 ...((() => {
                   const m = (cfg.geminiModel || "").toLowerCase();
-                  const ignoresTemp = m.startsWith("gemini-4") || /gemini-3\.(5|6|7|8)/.test(m);
+                  const ignoresTemp = m === "gemini-helium" || m.startsWith("gemini-4") || /gemini-3\.(5|6|7|8)/.test(m);
                   const gc = {};
                   if (!ignoresTemp) gc.temperature = Number(cfg.temperature) || 0.7;
                   const tl = mapThinkingLevel(m, cfg.thinkingLevel);
@@ -959,8 +959,8 @@ async function recoverGroups(rows, limit, request, valid, commit) {
     }
 
     // Only use text produced during this call. Never read saved translations as context.
-    function translationInstructions() {
-      return buildSystemPrompt() + '\n\n사용자 번역 노트와 지정 표기를 우선한다. 인물별 호칭과 존댓말, 반말의 변화를 원문에 맞춰 유지한다. 주어가 생략된 경우 화자나 성별을 임의로 확정하지 않는다. 서술 시제와 시점을 유지하고 효과음·짧은 대사도 생략하지 않는다. 각 [ID]를 한 번씩 그대로 출력한다.';
+    function translationInstructions(sourceUrl = "", hints = []) {
+      return buildSystemPrompt() + (globalThis.WorkNotes?.prompt(sourceUrl,hints) || "") + '\n\n사용자 번역 노트와 지정 표기를 우선한다. 인물별 호칭과 존댓말, 반말의 변화를 원문에 맞춰 유지한다. 주어가 생략된 경우 화자나 성별을 임의로 확정하지 않는다. 서술 시제와 시점을 유지하고 효과음·짧은 대사도 생략하지 않는다. 각 [ID]를 한 번씩 그대로 출력한다.';
     }
 
     function translationInput(items, recent = []) {
@@ -970,7 +970,7 @@ async function recoverGroups(rows, limit, request, valid, commit) {
         JSON.stringify(recent) + '\n아래 번호가 붙은 원문만 번역한다.\n' + body;
     }
 
-    async function translateLines(lines, onChunkDone = null, existingOut = null, startLabel = "", headCount = 0) {
+    async function translateLines(lines, onChunkDone = null, existingOut = null, startLabel = "", headCount = 0, sourceUrl = "", hints = []) {
       const result = existingOut && existingOut.length === lines.length ? existingOut.slice() : lines.map(() => "");
       const indexed = lines
         .map((t, i) => ({ id: i, text: t }))
@@ -992,7 +992,7 @@ async function recoverGroups(rows, limit, request, valid, commit) {
       }
       if (cur.length) chunks.push(cur);
 
-      const sys = translationInstructions();
+      const sys = translationInstructions(sourceUrl,hints);
       const recent = [];
       let doneLines = 0;
       const totalLines = indexed.length;
@@ -1259,6 +1259,7 @@ async function recoverGroups(rows, limit, request, valid, commit) {
         box.appendChild(wrap);
       });
 
+      globalThis.WorkNotes?.decorate(ep);
       updatePendingNavigator();
       document.getElementById("prevEpBtn").disabled = !ep.prevUrl;
       document.getElementById("nextEpBtn").disabled = !ep.nextUrl;
@@ -1405,7 +1406,7 @@ async function recoverGroups(rows, limit, request, valid, commit) {
         },
         existingOut,
         label,
-        headLines.length
+        headLines.length, ep.url || url, ep.rubyHints
       );
 
       const finalItem = buildItem(translated);

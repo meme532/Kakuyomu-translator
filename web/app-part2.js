@@ -810,7 +810,7 @@
       const transVals = {
         provider: document.getElementById("providerSelect").value,
         geminiKeys: (isBgMode ? (document.getElementById("bgGeminiKeys")?.value ?? document.getElementById("geminiKeys").value) : document.getElementById("geminiKeys").value),
-        geminiModel: document.getElementById("geminiModel").value.trim() || "gemini-3.6-flash",
+        geminiModel: document.getElementById("geminiModel").value.trim().replace(/^gemini-4-helium$/i,"gemini-helium") || "gemini-3.6-flash",
         openaiKey: document.getElementById("openaiKey").value.trim(),
         openaiBaseUrl: document.getElementById("openaiBaseUrl").value.trim() || "https://api.openai.com/v1",
         openaiModel: document.getElementById("openaiModel").value.trim() || "gpt-6-luna",
@@ -996,7 +996,7 @@
                   accepted.forEach(([r,ko])=>{output[r.id]=applyReplace(ko);});
                   merge(output);
                 });
-              } else merge(await translateLines(lines,merge));
+              } else merge(await translateLines(lines,merge,null,"",0,item.url));
               toast("복구 완료 "+saved.size+"/"+lines.length+"문단");
             } catch(err) { toast(err.message); }
             finally {
@@ -1094,7 +1094,7 @@
         });
         b.outArr = (b.existingOut && b.existingOut.length === b.allLines.length) ? b.existingOut.slice() : b.allLines.map(() => "");
       }
-      const sys = translationInstructions();
+      const sys = translationInstructions(packItems[0]?.ep?.url || packItems[0]?.meta?.url, packItems.flatMap(b=>b.ep?.rubyHints || []));
       if (!currentAbort) currentAbort = new AbortController();
       let remaining = tagged.slice();
       for (let pass = 1; pass <= 4 && remaining.length > 0; pass++) {

@@ -276,7 +276,8 @@
       const lockedStruct = (typeof getLockedWorkStructure === "function") ? (getLockedWorkStructure(workUrl, "") || null) : null;
       const directCookie = bgCfg.allowDirectCookie ? String(bgCfg.cookie || "").trim() : "";
       const force=document.getElementById("bgForceRetrans").checked;
-      if (!confirm([window.__bgPrefetchedToc?.url===workUrl?window.__bgPrefetchedToc.workTitle:workUrl,range.label,force?"강제 재번역이 켜져 있어 기존 번역도 변경됩니다.":"기존 완료 회차는 유지합니다.","백그라운드 번역을 시작할까요?"].join("\n")))return;
+      const noteState=globalThis.WorkNotes?.active(workUrl) ? "이 작품에 저장한 노트를 함께 전송합니다." : "";
+      if (!confirm([window.__bgPrefetchedToc?.url===workUrl?window.__bgPrefetchedToc.workTitle:workUrl,range.label,noteState,force?"강제 재번역이 켜져 있어 기존 번역도 변경됩니다.":"기존 완료 회차는 유지합니다.","백그라운드 번역을 시작할까요?"].filter(Boolean).join("\n")))return;
       const settingsPayload = JSON.stringify({
         episodeNumbers:range.list,
         geminiRecoveryLimit: recoveryLimit("bg"),
@@ -284,7 +285,7 @@
         provider,
         openaiBaseUrl: tCfg.openaiBaseUrl || "https://api.openai.com/v1",
         systemPrompt: tCfg.systemPrompt || DEFAULT_PROMPT,
-        transNote: tCfg.transNote || "",
+        transNote: (tCfg.transNote || "") + (globalThis.WorkNotes?.prompt(workUrl) || ""),
         replaceRules: tCfg.replaceRules || "",
         temperature: tCfg.temperature ?? 0.7,
         thinkingLevel: tCfg.thinkingLevel || "", 
