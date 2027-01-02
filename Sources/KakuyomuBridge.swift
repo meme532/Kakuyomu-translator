@@ -927,6 +927,25 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
             } else {
                 js = """
             (() => {
+              // Preserve author-supplied readings separately. Paragraph text and offsets stay unchanged.
+              function rubyHints(nodes) {
+                const pairs = [];
+                const seen = new Set();
+                for (const root of nodes) {
+                  if (!root) continue;
+                  for (const r of root.querySelectorAll('ruby')) {
+                    if (pairs.length >= 100) return pairs;
+                    const copy = r.cloneNode(true);
+                    const reading = Array.from(copy.querySelectorAll('rt'), el => el.textContent.trim()).join('');
+                    copy.querySelectorAll('rt, rp').forEach(el => el.remove());
+                    const base = copy.textContent.trim();
+                    if (!base || !reading || base.length > 40 || reading.length > 60) continue;
+                    const id = JSON.stringify([base,reading]);
+                    if (!seen.has(id)) { pairs.push([base,reading]); seen.add(id); }
+                  }
+                }
+                return pairs;
+              }
               // 노벨업+ (novelup.plus) 본문 파싱
               if (location.hostname.includes('novelup.plus')) {
                 const title = (document.querySelector('.episode_title, h1.novel_title, h1')?.textContent || document.title || '').trim();
@@ -943,7 +962,7 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                 }
                 const nextA = document.querySelector('a[rel="next"], .next_episode a, a.next');
                 const prevA = document.querySelector('a[rel="prev"], .prev_episode a, a.prev');
-                return { title, workTitle, paragraphs: paras, nextUrl: nextA ? nextA.href : '', prevUrl: prevA ? prevA.href : '', url: location.href };
+                return { title, workTitle, paragraphs: paras, rubyHints: rubyHints([bodyEl]), nextUrl: nextA ? nextA.href : '', prevUrl: prevA ? prevA.href : '', url: location.href };
               }
               // 알파폴리스 (alphapolis.co.jp) 본문 파싱
               if (location.hostname.includes('alphapolis.co.jp')) {
@@ -969,7 +988,7 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                 }
                 const nextA = document.querySelector('a.next-episode, a[rel="next"]');
                 const prevA = document.querySelector('a.prev-episode, a[rel="prev"]');
-                return { title, workTitle, paragraphs: paras, nextUrl: nextA ? nextA.href : '', prevUrl: prevA ? prevA.href : '', url: location.href };
+                return { title, workTitle, paragraphs: paras, rubyHints: rubyHints([bodyEl]), nextUrl: nextA ? nextA.href : '', prevUrl: prevA ? prevA.href : '', url: location.href };
               }
               // 소설가가 되자(나로우: ncode/novel18.syosetu.com) 본문 파싱
               if (location.hostname.includes('syosetu.com')) {
@@ -993,6 +1012,7 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                   chapterTitle: chapEl ? (chapEl.textContent || '').trim() : '',
                   title: titleEl ? (titleEl.textContent || '').trim() : '',
                   paragraphs,
+                  rubyHints: rubyHints(bodyNodes),
                   prevUrl: isPrev ? prevEl.href : '',
                   nextUrl: isNext ? nextEl.href : '',
                   needsLogin: false
@@ -1032,6 +1052,7 @@ final class KakuyomuEpisodeFetcher: NSObject, WKNavigationDelegate {
                 chapterTitle: chapEl ? (chapEl.textContent || '').trim() : '',
                 title: titleEl ? (titleEl.textContent || '').trim() : '',
                 paragraphs,
+                rubyHints: rubyHints([bodyEl]),
                 prevUrl: prevEl ? prevEl.href : '',
                 nextUrl: nextEl ? nextEl.href : '',
                 needsLogin
